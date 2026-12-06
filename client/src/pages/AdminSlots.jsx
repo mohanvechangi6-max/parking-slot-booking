@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import slotService from '../services/slotService';
 
-const emptyForm = { slotNumber: '', location: '', pricePerHour: '', isActive: true };
+const emptyForm = {
+  slotNumber: '',
+  location: '',
+  pricePerHour: '',
+  latitude: '',
+  longitude: '',
+  isActive: true,
+};
 const getErrorMessage = (error, fallback) => error.response?.data?.message || fallback;
 
 function AdminSlots() {
@@ -52,9 +59,34 @@ function AdminSlots() {
       return;
     }
 
+    const hasLatitude = form.latitude !== '';
+    const hasLongitude = form.longitude !== '';
+    if (hasLatitude !== hasLongitude) {
+      setError('Enter both latitude and longitude to show this slot on the map.');
+      return;
+    }
+
+    if (hasLatitude) {
+      const latitude = Number(form.latitude);
+      const longitude = Number(form.longitude);
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+        setError('Latitude must be between -90 and 90.');
+        return;
+      }
+      if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        setError('Longitude must be between -180 and 180.');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
-      const payload = { ...form, pricePerHour: Number(form.pricePerHour) };
+      const payload = {
+        ...form,
+        pricePerHour: Number(form.pricePerHour),
+        latitude: hasLatitude ? Number(form.latitude) : null,
+        longitude: hasLongitude ? Number(form.longitude) : null,
+      };
       const data = editingId
         ? await slotService.updateSlot(editingId, payload)
         : await slotService.createSlot(payload);
@@ -79,6 +111,8 @@ function AdminSlots() {
       slotNumber: slot.slotNumber,
       location: slot.location,
       pricePerHour: slot.pricePerHour,
+      latitude: slot.latitude ?? '',
+      longitude: slot.longitude ?? '',
       isActive: slot.isActive,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -144,6 +178,14 @@ function AdminSlots() {
           <label>
             Price / hour
             <input name="pricePerHour" type="number" min="0" step="0.01" value={form.pricePerHour} onChange={handleChange} placeholder="5.00" />
+          </label>
+          <label>
+            Latitude (optional)
+            <input name="latitude" type="number" min="-90" max="90" step="any" value={form.latitude} onChange={handleChange} placeholder="37.7749" />
+          </label>
+          <label>
+            Longitude (optional)
+            <input name="longitude" type="number" min="-180" max="180" step="any" value={form.longitude} onChange={handleChange} placeholder="-122.4194" />
           </label>
           <div className="form-actions">
             <label className="checkbox-row">

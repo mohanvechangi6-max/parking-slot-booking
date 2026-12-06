@@ -47,7 +47,7 @@ function Register() {
   return (
     <main className="register-page">
       <video className="register-page-video" autoPlay muted loop playsInline aria-hidden="true" tabIndex={-1}>
-        <source src="https://cdn.dribbble.com/userupload/42775319/file/original-aa4478d276126caa6e3c3b4c32de362e.mp4" type="video/mp4" />
+        <source src="https://cdn.dribbble.com/userupload/10586254/file/original-7100e936682a32119c4f00b3ac9d6c77.mp4" type="video/mp4" />
       </video>
       <section className="register-shell">
         <div className="register-showcase">

@@ -24,7 +24,13 @@ const metrics = [
   { label: 'Customer rating', value: '4.9/5' },
 ];
 
+const heroLedeText = 'Reserve a spot in minutes, avoid the stress of circling, and arrive to a smoother city day.';
+const heroLedeColors = ['#dfe7e4', '#f0d27d', '#a6d9cd', '#c6b8f1', '#ffd2aa'];
+const heroLedeWords = heroLedeText.split(' ');
+
 function Home() {
+  let revealIndex = 0;
+
   return (
     <main className="home-page">
       <section className="home-hero">
@@ -40,12 +46,45 @@ function Home() {
           <p className="eyebrow">
             <span className="pulse-dot" /> Premium parking experience
           </p>
-          <h1>
-            Park faster.<br />
-            <em>Feel better.</em>
+          <h1 aria-label="Park faster Feel better.">
+            <span className="hero-title-line" aria-hidden="true">
+              <span className="hero-title-text">
+                {Array.from('Park faster').map((letter, index) => (
+                  <span className="hero-title-letter" style={{ animationDelay: `${index * 90}ms` }} key={index}>
+                    {letter === ' ' ? '\u00a0' : letter}
+                  </span>
+                ))}
+              </span>
+            </span>
+            <span className="hero-title-line" aria-hidden="true">
+              <span className="hero-title-text hero-title-text-second">
+                <em>
+                  {Array.from('Feel better.').map((letter, index) => (
+                    <span className="hero-title-letter" style={{ animationDelay: `${1100 + index * 90}ms` }} key={index}>
+                      {letter === ' ' ? '\u00a0' : letter}
+                    </span>
+                  ))}
+                </em>
+              </span>
+            </span>
           </h1>
           <p className="hero-lede">
-            Reserve a spot in minutes, avoid the stress of circling, and arrive to a smoother city day.
+            <span className="sr-only">{heroLedeText}</span>
+            <span className="hero-lede-reveal" aria-hidden="true">
+              {heroLedeWords.map((word, wordIndex) => (
+                <span className="hero-lede-word" style={{ color: heroLedeColors[wordIndex % heroLedeColors.length] }} key={wordIndex}>
+                  {Array.from(word).map((letter, letterIndex) => {
+                    const animationDelay = `${1700 + revealIndex * 18}ms`;
+                    revealIndex += 1;
+                    return (
+                      <span className="hero-lede-letter" style={{ animationDelay }} key={`${word}-${letterIndex}`}>
+                        {letter}
+                      </span>
+                    );
+                  })}
+                </span>
+              ))}
+            </span>
           </p>
 
           <div className="hero-actions">
@@ -62,31 +101,6 @@ function Home() {
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="Parking availability preview">
-          <div className="visual-surface">
-            <div className="visual-header">LIVE MAP / 09:41 PM</div>
-            <div className="map-panel">
-              <div className="map-grid" />
-              <div className="map-road road-a" />
-              <div className="map-road road-b" />
-              <div className="map-road road-c" />
-              <div className="map-pin pin-one"><span>A1</span></div>
-              <div className="map-pin pin-two"><span>B2</span></div>
-              <div className="map-pin pin-three"><span>C4</span></div>
-              <div className="map-pin occupied"><span>D1</span></div>
-              <div className="map-corner">NORTH<br />GARAGE</div>
-              <div className="map-crosshair" />
-            </div>
-            <div className="visual-card">
-              <div><span className="status-light" /> 12 spots open now</div>
-              <strong>
-                Starting at <b>$4.50</b>
-                <small> / hour</small>
-              </strong>
-            </div>
-            <div className="visual-footer">PARKBAY / CITY GRID 01</div>
-          </div>
-        </div>
       </section>
 
       <section className="signal-strip">

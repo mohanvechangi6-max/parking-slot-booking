@@ -1,9 +1,12 @@
 import axios from 'axios';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL;
+const defaultApiUrl = import.meta.env.DEV
+  ? 'http://127.0.0.1:5000/api'
+  : 'https://parking-slot-backend-pnvw.onrender.com/api';
 
 const api = axios.create({
-  baseURL: apiBaseUrl || 'https://parking-slot-backend-pnvw.onrender.com/api',
+  baseURL: apiBaseUrl || defaultApiUrl,
 });
 
 api.interceptors.request.use((config) => {

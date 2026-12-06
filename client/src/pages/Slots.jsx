@@ -1,20 +1,54 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import slotService from '../services/slotService';
 
+const renderRevealWords = (text, className, startDelay, stagger) => {
+  let letterIndex = 0;
+
+  return text.split(' ').map((word, wordIndex) => (
+    <Fragment key={`${className}-${wordIndex}`}>
+      {wordIndex > 0 ? ' ' : null}
+      <span className="slots-animated-word">
+        {Array.from(word).map((letter, index) => {
+          const delay = startDelay + letterIndex * stagger;
+          letterIndex += 1;
+          return (
+            <span className={className} style={{ animationDelay: `${delay}ms` }} key={`${wordIndex}-${index}`}>
+              {letter}
+            </span>
+          );
+        })}
+      </span>
+    </Fragment>
+  ));
+};
+
 const getErrorMessage = (error, fallback) => error.response?.data?.message || fallback;
+const toDateTimeLocal = (date) => {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 16);
+};
+
+const getDefaultTimeRange = () => {
+  const start = new Date();
+  start.setMinutes(Math.ceil((start.getMinutes() + 1) / 15) * 15, 0, 0);
+  const end = new Date(start);
+  end.setHours(end.getHours() + 1);
+  return { from: toDateTimeLocal(start), to: toDateTimeLocal(end) };
+};
 
 function Slots() {
   const [slots, setSlots] = useState([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [timeRange, setTimeRange] = useState(getDefaultTimeRange);
+  const { from, to } = timeRange;
   const [filtered, setFiltered] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
+  const [requestFailed, setRequestFailed] = useState(false);
 
   useEffect(() => {
     if (filtered) {
@@ -24,6 +58,7 @@ function Slots() {
     const loadSlots = async () => {
       setLoading(true);
       setError('');
+      setRequestFailed(false);
       try {
         const data = await slotService.getSlots({ page, limit: 9 });
         setSlots(data.slots || []);
@@ -31,6 +66,7 @@ function Slots() {
         setTotal(data.total || 0);
       } catch (requestError) {
         setError(getErrorMessage(requestError, 'Unable to load parking slots.'));
+        setRequestFailed(true);
       } finally {
         setLoading(false);
       }
@@ -42,6 +78,7 @@ function Slots() {
   const handleSearch = async (event) => {
     event.preventDefault();
     setError('');
+    setRequestFailed(false);
 
     if (!from || !to) {
       setError('Choose both a start and end time to search availability.');
@@ -50,7 +87,17 @@ function Slots() {
 
     const start = new Date(from);
     const end = new Date(to);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      setError('Enter a valid start and end time.');
+      return;
+    }
+
+    if (start < new Date()) {
+      setError('Choose a start time that is now or later.');
+      return;
+    }
+
+    if (end <= start) {
       setError('The end time must be after the start time.');
       return;
     }
@@ -62,49 +109,87 @@ function Slots() {
       setTotal(data.count || 0);
       setPages(0);
       setFiltered(true);
+      setError('');
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Unable to search slot availability.'));
+      setRequestFailed(true);
     } finally {
       setSearching(false);
     }
   };
 
+  const handleFromChange = (event) => {
+    const nextFrom = event.target.value;
+    setTimeRange((currentRange) => {
+      const nextRange = { ...currentRange, from: nextFrom };
+      if (nextFrom && (!currentRange.to || new Date(currentRange.to) <= new Date(nextFrom))) {
+        const suggestedEnd = new Date(nextFrom);
+        suggestedEnd.setHours(suggestedEnd.getHours() + 1);
+        nextRange.to = toDateTimeLocal(suggestedEnd);
+      }
+      return nextRange;
+    });
+    setError('');
+  };
+
   const clearFilter = () => {
-    setFrom('');
-    setTo('');
     setFiltered(false);
+    setError('');
+    setRequestFailed(false);
     setPage(1);
   };
 
   return (
     <main className="slots-page">
       <section className="slots-cover">
-        <video className="slots-cover-video" autoPlay muted loop playsInline preload="metadata" aria-hidden="true">
-          <source src="/my-bookings-city.mp4" type="video/mp4" />
-        </video>
+        <div className="slots-cover-image" aria-hidden="true" />
         <div className="slots-cover-shade" />
         <div className="slots-cover-content">
       <div className="slots-heading">
         <div>
-          <p className="slots-kicker">ParkBay / Parking network</p>
-          <h1>Find your <em>perfect spot.</em></h1>
+          <p className="slots-kicker">
+            <span className="sr-only">ParkBay / Parking network</span>
+            <span aria-hidden="true">{renderRevealWords('ParkBay / Parking network', 'slots-kicker-letter', 0, 60)}</span>
+          </p>
+          <h1>
+            <span className="sr-only">Find your perfect spot.</span>
+            <span aria-hidden="true">
+              {renderRevealWords('Find your', 'slots-heading-letter', 1650, 75)}{' '}
+              <em>{renderRevealWords('perfect spot.', 'slots-heading-letter', 2250, 75)}</em>
+            </span>
+          </h1>
           <p>Browse open spaces or search the city grid by the exact time you need to park.</p>
         </div>
         <div className="slots-count"><strong>{total}</strong><span>{filtered ? 'spots available' : 'total spots'}</span></div>
       </div>
 
-      <form className="availability-panel" onSubmit={handleSearch}>
+      <form className="availability-panel" id="search-availability" onSubmit={handleSearch}>
         <div className="availability-title">
           <span className="availability-icon">01</span>
           <div><strong>Search availability</strong><span>Choose a window and we will find the best open spaces.</span></div>
         </div>
         <label>
           From
-          <input type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} />
+          <input
+            type="datetime-local"
+            value={from}
+            min={toDateTimeLocal(new Date())}
+            onChange={handleFromChange}
+            required
+          />
         </label>
         <label>
           To
-          <input type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} />
+          <input
+            type="datetime-local"
+            value={to}
+            min={from}
+            onChange={(event) => {
+              setTimeRange((currentRange) => ({ ...currentRange, to: event.target.value }));
+              setError('');
+            }}
+            required
+          />
         </label>
         <div className="availability-actions">
           <button type="submit" disabled={searching}>
@@ -116,6 +201,7 @@ function Slots() {
             </button>
           )}
         </div>
+        {error && <div className="availability-error" role="alert">{error}</div>}
       </form>
 
           <a className="slots-cover-scroll" href="#available-spots"><span>EXPLORE PARKING SPOTS</span><b aria-hidden="true">&#8595;</b></a>
@@ -123,14 +209,39 @@ function Slots() {
       </section>
 
       <section className="slots-results" id="available-spots">
-      {error && <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-
       {loading ? (
         <p className="py-16 text-center text-slate-500">Loading parking slots...</p>
+      ) : requestFailed && slots.length === 0 ? (
+        <div className="slots-request-error" role="status">
+          Search results are unavailable. Check the message above and try again.
+        </div>
       ) : slots.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
-          <h2 className="text-xl font-semibold text-slate-950">No slots found</h2>
-          <p className="mt-2 text-slate-500">Try a different time window.</p>
+        <div className="slots-empty-state" role="status">
+          <div className="slots-empty-art" aria-hidden="true">
+            <svg viewBox="0 0 160 160" fill="none">
+              <circle cx="80" cy="80" r="68" />
+              <path d="M25 111h110M37 111V54h86v57M48 54V43h64v11" />
+              <path d="M58 111V77h44v34M68 77v34M92 77v34" />
+              <path d="M65 62h30" />
+              <circle cx="80" cy="62" r="13" />
+              <path d="M76 68V56h5a4 4 0 0 1 0 8h-5" />
+              <path d="M32 126h96" />
+            </svg>
+            <span className="slots-empty-orbit slots-empty-orbit-one" />
+            <span className="slots-empty-orbit slots-empty-orbit-two" />
+          </div>
+          <div className="slots-empty-copy">
+            <span className="slots-empty-kicker">{filtered ? 'SEARCH RESULTS' : 'PARKING NETWORK'}</span>
+            <h2>{filtered ? 'No spots available for this time' : 'No parking spots listed yet'}</h2>
+            <p>
+              {filtered
+                ? 'Try adjusting your arrival or departure time to find an open space.'
+                : 'Parking spaces will appear here once they have been added to the network.'}
+            </p>
+            <a className="slots-empty-action" href="#search-availability">
+              {filtered ? 'Change time window' : 'Search availability'} <span aria-hidden="true">→</span>
+            </a>
+          </div>
         </div>
       ) : (
         <div className="slot-grid">

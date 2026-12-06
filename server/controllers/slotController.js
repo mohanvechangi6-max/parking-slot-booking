@@ -17,7 +17,7 @@ const handleSlotError = (error, res) => {
 
 const createSlot = async (req, res) => {
   try {
-    const { slotNumber, location, pricePerHour, isActive } = req.body;
+    const { slotNumber, location, pricePerHour, isActive, latitude, longitude } = req.body;
 
     if (isMissing(slotNumber) || isMissing(location) || isMissing(pricePerHour)) {
       return res.status(400).json({
@@ -30,6 +30,7 @@ const createSlot = async (req, res) => {
       slotNumber: typeof slotNumber === 'string' ? slotNumber.trim() : slotNumber,
       location: typeof location === 'string' ? location.trim() : location,
       pricePerHour,
+      ...(!isMissing(latitude) || !isMissing(longitude) ? { latitude, longitude } : {}),
       isActive,
       createdBy: req.user._id,
     });
@@ -105,7 +106,7 @@ const updateSlot = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Parking slot not found.' });
     }
 
-    const allowedFields = ['slotNumber', 'location', 'pricePerHour', 'isActive'];
+    const allowedFields = ['slotNumber', 'location', 'pricePerHour', 'latitude', 'longitude', 'isActive'];
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) {
         slot[field] = typeof req.body[field] === 'string'

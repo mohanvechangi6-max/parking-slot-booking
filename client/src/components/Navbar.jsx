@@ -13,14 +13,35 @@ function Navbar() {
     navigate('/login');
   };
 
+  const handleBack = () => {
+    const historyIndex = window.history.state?.idx;
+    if (typeof historyIndex === 'number' && historyIndex > 0) {
+      navigate(-1);
+      return;
+    }
+
+    navigate(location.pathname === '/' ? '/slots' : '/');
+  };
+
   return (
     <header className={isHome ? 'home-navbar' : isLogin ? 'login-navbar' : 'border-b border-slate-200 bg-white'}>
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4" aria-label="Main navigation">
-        <Link to="/" className={isHome ? 'home-brand' : isLogin ? 'login-brand' : 'text-lg font-bold tracking-tight text-slate-950'}>
-          ParkBay
-        </Link>
+        {!isHome && (
+          <button
+            type="button"
+            className={`navbar-back ${isLogin ? 'navbar-back-login' : 'navbar-back-default'}`}
+            onClick={handleBack}
+            aria-label="Go back"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M12.5 4.5 7 10l5.5 5.5M7.5 10H17" />
+            </svg>
+            <span>Back</span>
+          </button>
+        )}
 
         <div className={isHome ? 'home-nav-links' : isLogin ? 'login-nav-links' : 'flex items-center gap-5 text-sm font-medium text-slate-600'}>
+          {!isHome && <Link to="/">Home</Link>}
           <Link className={location.pathname.startsWith('/slots') ? (isHome ? 'home-nav-active' : isLogin ? 'login-nav-active' : 'text-slate-950') : undefined} to="/slots">
             Slots
           </Link>

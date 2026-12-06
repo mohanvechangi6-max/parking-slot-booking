@@ -84,8 +84,16 @@ ParkBay is a MERN stack parking slot booking application that allows users to re
 - Time range validation ensures end time is always after start time.
 - Booking totals are calculated based on duration and slot price.
 - `GET /api/slots/available` only returns active slots that are not already booked during the selected window.
+- The homepage map refreshes available slots every 30 seconds and asks permission to center on the visitor's location. Map pins appear only for slots with valid latitude and longitude.
+- Slot coordinates are optional, but latitude and longitude must be entered together in Admin slot management to show a slot on the map.
 
 ## Local Development
+
+### Configure the database
+
+1. For local development, the API connects to `mongodb://127.0.0.1:27017/parkbay` automatically when `MONGO_URI` is unset. Make sure MongoDB is running. To use MongoDB Atlas instead, copy `server/.env.example` to `server/.env` and set `MONGO_URI` to your private connection string.
+2. Copy `client/.env.example` to `client/.env`. It points the frontend at the local API by default.
+3. From the `server` directory, run `npm run seed:slots` to add nine demo slots to an empty database. Without `MONGO_URI`, this targets the local `parkbay` database. The command skips databases that already contain slots and refuses to run when `NODE_ENV=production`.
 
 ### Start backend
 
@@ -112,4 +120,4 @@ npm run dev -- --host 127.0.0.1
 
 - The backend connects to MongoDB using the `MONGO_URI` value in `server/.env`.
 - The frontend uses `VITE_API_URL` in `client/.env` to reach the backend.
-- A local MongoDB Compass or MongoDB server is required for full app functionality.
+- A MongoDB server or Atlas database is required for persistent app functionality. MongoDB Compass is only a database viewer and is not a database server.
