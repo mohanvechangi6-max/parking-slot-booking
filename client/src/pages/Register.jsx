@@ -5,7 +5,14 @@ import { useAuth } from '../context/AuthContext';
 function Register() {
   const navigate = useNavigate();
   const { register } = useAuth();
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    role: 'user',
+  });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -17,8 +24,14 @@ function Register() {
     event.preventDefault();
     setError('');
 
-    if (!form.name || !form.email || !form.password || !form.confirmPassword) {
-      setError('Name, email, password, and password confirmation are required.');
+    if (!form.name.trim() || !form.email.trim() || !form.phone.trim() || !form.password || !form.confirmPassword || !form.role) {
+      setError('Please complete every field to register.');
+      return;
+    }
+
+    const phoneDigits = form.phone.replace(/\D/g, '');
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setError('Enter a valid phone number with 7 to 15 digits.');
       return;
     }
 
@@ -68,8 +81,8 @@ function Register() {
         <div className="register-form-panel">
           <div className="register-form-heading">
             <p className="register-kicker">Get started</p>
-            <h2>Create your account</h2>
-            <p>Reserve a better parking spot in less time.</p>
+            <h2>Registration</h2>
+            <p>Create an account to find parking or register as a parking owner.</p>
           </div>
 
         {error && (
@@ -80,13 +93,13 @@ function Register() {
 
         <form className="register-form" onSubmit={handleSubmit}>
           <label>
-            Name
+            Full name
             <input
               name="name"
               value={form.name}
               onChange={handleChange}
               autoComplete="name"
-              placeholder="Your name"
+              placeholder="Your full name"
               required
             />
           </label>
@@ -102,6 +115,28 @@ function Register() {
               placeholder="you@example.com"
               required
             />
+          </label>
+
+          <label>
+            Phone number
+            <input
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              value={form.phone}
+              onChange={handleChange}
+              autoComplete="tel"
+              placeholder="+91 98765 43210"
+              required
+            />
+          </label>
+
+          <label>
+            Select role
+            <select name="role" value={form.role} onChange={handleChange} required>
+              <option value="user">Customer</option>
+              <option value="owner">Parking Owner</option>
+            </select>
           </label>
 
           <div className="register-password-grid">
@@ -137,7 +172,7 @@ function Register() {
             type="submit"
             disabled={loading}
           >
-            {loading ? 'Creating account...' : 'Create account'}
+            {loading ? 'Registering...' : 'Register'}
           </button>
         </form>
 

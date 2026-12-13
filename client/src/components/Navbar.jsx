@@ -40,6 +40,16 @@ function Navbar() {
           </button>
         )}
 
+        <Link className={`parkbay-brand ${isHome ? 'parkbay-brand-home' : ''}`} to="/" aria-label="ParkBay home">
+          <span className="parkbay-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M7 25V7h9.2c5 0 8.3 2.7 8.3 7s-3.3 7-8.3 7h-3.5v4H7Z" />
+              <path d="M12.7 16.5h3.1c1.7 0 2.7-.9 2.7-2.5s-1-2.5-2.7-2.5h-3.1v5Z" />
+            </svg>
+          </span>
+          <span>Park<span className="parkbay-brand-accent">Bay</span></span>
+        </Link>
+
         <div className={isHome ? 'home-nav-links' : isLogin ? 'login-nav-links' : 'flex items-center gap-5 text-sm font-medium text-slate-600'}>
           {!isHome && <Link to="/">Home</Link>}
           <Link className={location.pathname.startsWith('/slots') ? (isHome ? 'home-nav-active' : isLogin ? 'login-nav-active' : 'text-slate-950') : undefined} to="/slots">
@@ -53,7 +63,7 @@ function Navbar() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-slate-700 transition hover:border-slate-950 hover:text-slate-950"
+                className="navbar-logout-button"
               >
                 Log out
               </button>
@@ -65,7 +75,7 @@ function Navbar() {
                 to="/create-account"
                 className="rounded-lg bg-slate-950 px-3 py-2 text-white transition hover:bg-slate-700"
               >
-                Sign up
+                Registration
               </Link>
             </>
           )}

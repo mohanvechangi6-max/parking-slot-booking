@@ -11,6 +11,16 @@ const deleteBooking = async (bookingId) => (await api.delete(`/bookings/${bookin
 const checkoutBooking = async (bookingId) => (
   await api.patch(`/bookings/${bookingId}/checkout`)
 ).data;
+const confirmPayment = async (bookingId) => (
+  await api.patch(`/bookings/${bookingId}/payment`)
+).data;
+const markRefunded = async (bookingId) => (
+  await api.patch(`/bookings/${bookingId}/refund`)
+).data;
+const checkInBooking = async (bookingId) => (
+  await api.patch(`/bookings/${bookingId}/check-in`)
+).data;
+const getBookingStats = async () => (await api.get('/bookings/stats')).data;
 
 export default {
   createBooking,
@@ -20,4 +30,8 @@ export default {
   updateBooking,
   deleteBooking,
   checkoutBooking,
+  confirmPayment,
+  markRefunded,
+  checkInBooking,
+  getBookingStats,
 };

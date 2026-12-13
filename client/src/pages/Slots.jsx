@@ -1,6 +1,10 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import slotService from '../services/slotService';
+import LiveParkingMap from '../components/LiveParkingMap';
+import DemandForecast from '../components/DemandForecast';
+import ParkingAvailability from '../components/ParkingAvailability';
+import { socket } from '../services/socket';
 
 const renderRevealWords = (text, className, startDelay, stagger) => {
   let letterIndex = 0;
@@ -38,32 +42,44 @@ const getDefaultTimeRange = () => {
 };
 
 function Slots() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialLocation = searchParams.get('location') || '';
   const [slots, setSlots] = useState([]);
+  const [location, setLocation] = useState(initialLocation);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [timeRange, setTimeRange] = useState(getDefaultTimeRange);
   const { from, to } = timeRange;
-  const [filtered, setFiltered] = useState(false);
+  const [filtered, setFiltered] = useState(Boolean(initialLocation));
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const [requestFailed, setRequestFailed] = useState(false);
+  const [availabilityVersion, setAvailabilityVersion] = useState(0);
 
   useEffect(() => {
-    if (filtered) {
-      return;
-    }
+    const nextLocation = searchParams.get('location') || '';
+    setLocation(nextLocation);
+    setFiltered(Boolean(nextLocation));
+  }, [searchParams]);
 
+  useEffect(() => {
     const loadSlots = async () => {
+      if (filtered && (!from || !to || Number.isNaN(new Date(from).getTime()) || Number.isNaN(new Date(to).getTime()))) {
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       setError('');
       setRequestFailed(false);
       try {
-        const data = await slotService.getSlots({ page, limit: 9 });
+        const data = filtered
+          ? await slotService.getAvailableSlots(new Date(from).toISOString(), new Date(to).toISOString(), location)
+          : await slotService.getSlots({ page, limit: 9, ...(location ? { location } : {}) });
         setSlots(data.slots || []);
         setPages(data.pages || 0);
-        setTotal(data.total || 0);
+        setTotal(filtered ? data.count || 0 : data.total || 0);
       } catch (requestError) {
         setError(getErrorMessage(requestError, 'Unable to load parking slots.'));
         setRequestFailed(true);
@@ -73,7 +89,13 @@ function Slots() {
     };
 
     loadSlots();
-  }, [page, filtered]);
+  }, [page, filtered, from, to, location, availabilityVersion]);
+
+  useEffect(() => {
+    const handleAvailabilityChange = () => setAvailabilityVersion((version) => version + 1);
+    socket.on('parking:availability', handleAvailabilityChange);
+    return () => socket.off('parking:availability', handleAvailabilityChange);
+  }, []);
 
   const handleSearch = async (event) => {
     event.preventDefault();
@@ -104,11 +126,12 @@ function Slots() {
 
     setSearching(true);
     try {
-      const data = await slotService.getAvailableSlots(start.toISOString(), end.toISOString());
+      const data = await slotService.getAvailableSlots(start.toISOString(), end.toISOString(), location.trim());
       setSlots(data.slots || []);
       setTotal(data.count || 0);
       setPages(0);
       setFiltered(true);
+      setSearchParams(location.trim() ? { location: location.trim() } : {});
       setError('');
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Unable to search slot availability.'));
@@ -134,6 +157,8 @@ function Slots() {
 
   const clearFilter = () => {
     setFiltered(false);
+    setLocation('');
+    setSearchParams({});
     setError('');
     setRequestFailed(false);
     setPage(1);
@@ -168,6 +193,19 @@ function Slots() {
           <span className="availability-icon">01</span>
           <div><strong>Search availability</strong><span>Choose a window and we will find the best open spaces.</span></div>
         </div>
+        <label>
+          Location
+          <input
+            type="search"
+            value={location}
+            list="parking-location-options"
+            placeholder="Search a parking location"
+            onChange={(event) => setLocation(event.target.value)}
+          />
+          <datalist id="parking-location-options">
+            {[...new Set(slots.map((slot) => slot.location))].map((item) => <option value={item} key={item} />)}
+          </datalist>
+        </label>
         <label>
           From
           <input
@@ -209,6 +247,11 @@ function Slots() {
       </section>
 
       <section className="slots-results" id="available-spots">
+      <ParkingAvailability />
+      <div className="slots-live-map">
+        <LiveParkingMap />
+      </div>
+      <DemandForecast />
       {loading ? (
         <p className="py-16 text-center text-slate-500">Loading parking slots...</p>
       ) : requestFailed && slots.length === 0 ? (

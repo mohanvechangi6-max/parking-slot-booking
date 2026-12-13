@@ -68,7 +68,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"ParkBay Test User\",\n  \"email\": \"parkbay-{{$timestamp}}@example.com\",\n  \"password\": \"{{password}}\"\n}"
+          "raw": "{\n  \"name\": \"ParkBay Test User\",\n  \"email\": \"parkbay-{{$timestamp}}@example.com\",\n  \"phone\": \"+1 415 555 0133\",\n  \"password\": \"{{password}}\",\n  \"role\": \"user\"\n}"
         },
         "url": "{{baseUrl}}/auth/register",
         "description": "Expected: 201. Saves the generated email and returned token."
@@ -405,7 +405,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"ParkBay Other User\",\n  \"email\": \"parkbay-other-{{$timestamp}}@example.com\",\n  \"password\": \"{{password}}\"\n}"
+          "raw": "{\n  \"name\": \"ParkBay Other User\",\n  \"email\": \"parkbay-other-{{$timestamp}}@example.com\",\n  \"phone\": \"+1 415 555 0134\",\n  \"password\": \"{{password}}\",\n  \"role\": \"user\"\n}"
         },
         "url": "{{baseUrl}}/auth/register",
         "description": "Setup request for the ownership authorization check."

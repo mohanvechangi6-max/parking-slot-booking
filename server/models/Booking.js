@@ -22,7 +22,7 @@ const bookingSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'confirmed', 'completed', 'cancelled'],
+      enum: ['pending', 'confirmed', 'completed', 'cancelled', 'expired'],
       default: 'pending',
     },
     totalFee: {
@@ -30,9 +30,64 @@ const bookingSchema = new mongoose.Schema(
       default: 0,
       min: [0, 'Total fee cannot be negative.'],
     },
+    basePricePerHour: {
+      type: Number,
+      min: [0, 'Hourly rate cannot be negative.'],
+    },
+    peakPeriods: {
+      type: [{
+        startTime: { type: String, required: true },
+        endTime: { type: String, required: true },
+        multiplier: { type: Number, required: true, min: 1, max: 10 },
+      }],
+      default: [],
+    },
+    paymentExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    vehicleType: {
+      type: String,
+      enum: ['Car', 'SUV', 'Bike', 'Electric Vehicle'],
+      default: 'Car',
+    },
+    vehicleNumber: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['UPI', 'Credit / Debit Card', 'Cash'],
+      default: 'UPI',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid', 'failed', 'refunded'],
+      default: 'pending',
+    },
+    paidAt: {
+      type: Date,
+      default: null,
+    },
+    refundStatus: {
+      type: String,
+      enum: ['not_applicable', 'pending', 'refunded'],
+      default: 'not_applicable',
+    },
+    entryTime: {
+      type: Date,
+      default: null,
+    },
+    exitTime: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );
+
+bookingSchema.index({ status: 1, paymentStatus: 1, paymentExpiresAt: 1 });
 
 bookingSchema.pre('validate', function validateTimeRange() {
   if (this.startTime && this.endTime && this.endTime <= this.startTime) {

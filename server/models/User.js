@@ -15,6 +15,10 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    phone: {
+      type: String,
+      trim: true,
+    },
     password: {
       type: String,
       required: [true, 'Password is required.'],
@@ -25,7 +29,7 @@ const userSchema = new mongoose.Schema(
     passwordResetExpiresAt: { type: Date, select: false },
     role: {
       type: String,
-      enum: ['user', 'admin'],
+      enum: ['user', 'owner', 'admin'],
       default: 'user',
     },
   },

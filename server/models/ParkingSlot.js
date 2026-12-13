@@ -32,6 +32,42 @@ const parkingSlotSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    peakPeriods: {
+      type: [{
+        startTime: { type: String, required: true },
+        endTime: { type: String, required: true },
+        multiplier: { type: Number, required: true, min: 1, max: 10 },
+      }],
+      default: [],
+    },
+    sensorOccupied: {
+      type: Boolean,
+      default: null,
+    },
+    sensorUpdatedAt: {
+      type: Date,
+      default: null,
+    },
+    sensorDeviceId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    reservations: [{
+      booking: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Booking',
+        required: true,
+      },
+      startTime: {
+        type: Date,
+        required: true,
+      },
+      endTime: {
+        type: Date,
+        required: true,
+      },
+    }],
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

@@ -22,6 +22,11 @@ function SlotDetail() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [vehicleType, setVehicleType] = useState('Car');
+  const [vehicleNumber, setVehicleNumber] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [quoteData, setQuoteData] = useState(null);
+  const [quoteError, setQuoteError] = useState('');
 
   useEffect(() => {
     const loadSlot = async () => {
@@ -40,6 +45,36 @@ function SlotDetail() {
     loadSlot();
   }, [id]);
 
+  const estimateKey = `${startTime}|${endTime}`;
+  useEffect(() => {
+    if (!slot) return undefined;
+    const start = new Date(startTime);
+    const end = new Date(endTime);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+      return undefined;
+    }
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await slotService.getSlotQuote(id, start.toISOString(), end.toISOString());
+        if (active) {
+          setQuoteData({ key: `${startTime}|${endTime}`, quote: data.quote });
+          setQuoteError('');
+        }
+      } catch (requestError) {
+        if (active) {
+          setQuoteData(null);
+          setQuoteError(getErrorMessage(requestError, 'Peak pricing estimate is unavailable.'));
+        }
+      }
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [endTime, id, slot, startTime]);
+
   const estimatedHours = useMemo(() => {
     const start = new Date(startTime);
     const end = new Date(endTime);
@@ -49,7 +84,11 @@ function SlotDetail() {
     return (end - start) / (60 * 60 * 1000);
   }, [startTime, endTime]);
 
-  const estimatedFee = slot ? estimatedHours * Number(slot.pricePerHour) : 0;
+  const estimatedFee = quoteData?.key === estimateKey
+    ? Number(quoteData.quote.totalFee)
+    : slot
+      ? estimatedHours * Number(slot.pricePerHour)
+      : 0;
 
   const handleBooking = async (event) => {
     event.preventDefault();
@@ -70,12 +109,21 @@ function SlotDetail() {
       return;
     }
 
+    if (!vehicleNumber.trim()) {
+      setError('Enter the vehicle registration number.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const data = await bookingService.createBooking({
         slot: id,
         startTime: new Date(startTime).toISOString(),
         endTime: new Date(endTime).toISOString(),
+        vehicleType,
+        vehicleNumber: vehicleNumber.trim().toUpperCase(),
+        paymentMethod,
+        paymentStatus: 'pending',
       });
       setConfirmation(data.booking);
     } catch (requestError) {
@@ -126,11 +174,44 @@ function SlotDetail() {
                 <span><b>02</b> Departure</span>
                 <input type="datetime-local" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
               </label>
-              <div className="time-note"><span aria-hidden="true">&#10033;</span> You can adjust your reservation later from My bookings.</div>
+              <div className="time-field time-vehicle-field">
+                <span><b>03</b> Vehicle details</span>
+                <div className="time-vehicle-grid">
+                  <select value={vehicleType} onChange={(event) => setVehicleType(event.target.value)} aria-label="Vehicle type">
+                    <option>Car</option>
+                    <option>SUV</option>
+                    <option>Bike</option>
+                    <option>Electric Vehicle</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={vehicleNumber}
+                    onChange={(event) => setVehicleNumber(event.target.value)}
+                    placeholder="Vehicle number"
+                    aria-label="Vehicle number"
+                  />
+                </div>
+              </div>
+              <fieldset className="time-payment">
+                <legend><b>04</b> Payment method</legend>
+                <div className="time-payment-options">
+                  {['UPI', 'Credit / Debit Card', 'Cash'].map((method) => (
+                    <label key={method}>
+                      <input type="radio" name="paymentMethod" value={method} checked={paymentMethod === method} onChange={(event) => setPaymentMethod(event.target.value)} />
+                      <span>{method}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="time-note"><span aria-hidden="true">&#10033;</span> Payment is not processed online. The parking owner must confirm receipt within 15 minutes or the booking expires.</div>
               {error && <div role="alert" className="time-error">{error}</div>}
               {confirmation ? (
                 <div className="time-confirmation">
-                  <div><strong>You're all set.</strong><span>Final fee: ${Number(confirmation.totalFee).toFixed(2)}</span></div>
+                  <div>
+                    <strong>Spot held pending payment.</strong>
+                    <span>Estimated fee: ${Number(confirmation.totalFee).toFixed(2)}</span>
+                    <span>Payment must be confirmed by {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(confirmation.paymentExpiresAt))}.</span>
+                  </div>
                   <Link to="/my-bookings">View my bookings <span aria-hidden="true">&#8599;</span></Link>
                 </div>
               ) : (
@@ -162,7 +243,13 @@ function SlotDetail() {
             <div className="time-summary-detail"><span>Duration</span><strong>{estimatedHours ? `${estimatedHours.toFixed(2)} hrs` : 'Set your time'}</strong></div>
             <div className="time-summary-detail"><span>Rate</span><strong>${Number(slot.pricePerHour).toFixed(2)} <small>/ hr</small></strong></div>
             <div className="time-total"><span>Estimated total</span><strong>${estimatedFee.toFixed(2)}</strong></div>
-            <p className="time-summary-foot">Final amount is calculated from your actual parking duration.</p>
+            {slot.peakPeriods?.length > 0 && (
+              <p className="time-summary-foot">
+                Peak rates: {slot.peakPeriods.map((period) => `${period.startTime}–${period.endTime} at ${Number(period.multiplier)}×`).join(', ')}.
+              </p>
+            )}
+            {quoteError && <p className="time-quote-warning" role="status">{quoteError} Final fees are recalculated by the server.</p>}
+            <p className="time-summary-foot">Final amount is recalculated from actual entry to exit time.</p>
           </aside>
         </div>
         <footer className="time-footer"><span>ParkBay</span><span>Parking made simple.</span><span>Need help? <a href="mailto:support@parkbay.com">Contact us</a></span></footer>

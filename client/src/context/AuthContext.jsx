@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import authService from '../services/authService';
+import { connectSocket, disconnectSocket } from '../services/socket';
 
 const AuthContext = createContext(null);
 
@@ -8,6 +9,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    connectSocket(localStorage.getItem('token'));
     const restoreSession = async () => {
       if (!localStorage.getItem('token')) {
         setLoading(false);
@@ -17,20 +19,24 @@ export function AuthProvider({ children }) {
       try {
         const data = await authService.getMe();
         setUser(data.user);
+        connectSocket(localStorage.getItem('token'));
       } catch {
         localStorage.removeItem('token');
         setUser(null);
+        connectSocket(null);
       } finally {
         setLoading(false);
       }
     };
 
     restoreSession();
+    return disconnectSocket;
   }, []);
 
   const login = async (credentials) => {
     const data = await authService.login(credentials);
     localStorage.setItem('token', data.token);
+    connectSocket(data.token);
     setUser(data.user);
     return data;
   };
@@ -38,12 +44,14 @@ export function AuthProvider({ children }) {
   const register = async (userData) => {
     const data = await authService.register(userData);
     localStorage.setItem('token', data.token);
+    connectSocket(data.token);
     setUser(data.user);
     return data;
   };
 
   const logout = () => {
     localStorage.removeItem('token');
+    connectSocket(null);
     setUser(null);
   };
 

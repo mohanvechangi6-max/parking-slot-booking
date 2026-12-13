@@ -16,12 +16,27 @@ const sanitizeUser = (user) => {
 
 const register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, phone, password, role = 'user' } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || !email || !password || typeof phone !== 'string' || !phone.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Name, email, and password are required.',
+        message: 'Name, email, phone number, and password are required.',
+      });
+    }
+    if (!['user', 'owner'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Choose Customer or Parking Owner as your account role.',
+      });
+    }
+
+    const normalizedPhone = phone.trim();
+    const phoneDigits = normalizedPhone.replace(/\D/g, '');
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter a valid phone number with 7 to 15 digits.',
       });
     }
 
@@ -39,6 +54,8 @@ const register = async (req, res) => {
       name: name.trim(),
       email: normalizedEmail,
       password,
+      phone: normalizedPhone,
+      role,
     });
 
     return res.status(201).json({

@@ -22,6 +22,7 @@ Set these Render environment variables:
 - `JWT_SECRET`: long random production secret
 - `JWT_EXPIRES_IN`: `7d`
 - `CLIENT_URL`: the deployed frontend URL, such as `https://your-app.vercel.app`
+- `SENSOR_API_KEY`: optional long random secret, required only when connecting occupancy hardware
 
 After deployment, verify:
 

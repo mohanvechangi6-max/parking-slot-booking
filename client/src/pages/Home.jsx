@@ -1,27 +1,23 @@
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import slotService from '../services/slotService';
 
 const features = [
   {
     number: '01',
-    title: 'Live availability',
-    text: 'See real-time slot status, hourly pricing, and location information before you leave home.',
+    title: 'Know before you go',
+    text: 'See live available, reserved, and occupied spaces before heading to a parking location.',
   },
   {
     number: '02',
-    title: 'Quick booking flow',
-    text: 'Choose your preferred time in seconds and reserve without the usual parking stress.',
+    title: 'A smoother booking',
+    text: 'Choose a location, parking period, and vehicle details in one straightforward flow.',
   },
   {
     number: '03',
-    title: 'Smart operations',
-    text: 'Keep inventory, occupancy, and pricing aligned with a clean admin dashboard built for speed.',
+    title: 'Your booking, all in one place',
+    text: 'Keep your booking details, entry ticket, and reservation status together in My bookings.',
   },
-];
-
-const metrics = [
-  { label: 'Spots monitored', value: '12k+' },
-  { label: 'Avg. booking time', value: '2 min' },
-  { label: 'Customer rating', value: '4.9/5' },
 ];
 
 const heroLedeText = 'Reserve a spot in minutes, avoid the stress of circling, and arrive to a smoother city day.';
@@ -29,7 +25,38 @@ const heroLedeColors = ['#dfe7e4', '#f0d27d', '#a6d9cd', '#c6b8f1', '#ffd2aa'];
 const heroLedeWords = heroLedeText.split(' ');
 
 function Home() {
+  const navigate = useNavigate();
+  const [location, setLocation] = useState('');
+  const [popularLocations, setPopularLocations] = useState([]);
+  const [locationError, setLocationError] = useState('');
   let revealIndex = 0;
+
+  useEffect(() => {
+    let active = true;
+    slotService.getSlots({ page: 1, limit: 100 })
+      .then((data) => {
+        if (!active) return;
+        const counts = new Map();
+        (data.slots || []).filter((slot) => slot.isActive).forEach((slot) => {
+          counts.set(slot.location, (counts.get(slot.location) || 0) + 1);
+        });
+        setPopularLocations([...counts.entries()]
+          .map(([name, count]) => ({ name, count }))
+          .sort((first, second) => second.count - first.count)
+          .slice(0, 4));
+      })
+      .catch(() => {
+        if (active) setLocationError('Parking locations are temporarily unavailable.');
+      });
+
+    return () => { active = false; };
+  }, []);
+
+  const handleLocationSearch = (event) => {
+    event.preventDefault();
+    const searchLocation = location.trim();
+    navigate(searchLocation ? `/slots?location=${encodeURIComponent(searchLocation)}` : '/slots');
+  };
 
   return (
     <main className="home-page">
@@ -87,13 +114,31 @@ function Home() {
             </span>
           </p>
 
-          <div className="hero-actions">
-            <Link className="button button-primary" to="/slots">
-              Find a parking spot <span>↗</span>
-            </Link>
-            <Link className="button button-quiet" to="/create-account">
-              Create free account
-            </Link>
+          <form className="home-location-search" onSubmit={handleLocationSearch}>
+            <label htmlFor="home-location">Where do you want to park?</label>
+            <div className="home-location-search-row">
+              <span className="home-search-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M20 10.2c0 5.2-8 11.3-8 11.3S4 15.4 4 10.2a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+              </span>
+              <input
+                id="home-location"
+                type="search"
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                placeholder="Search a mall, street, or area"
+                list="home-popular-locations"
+                autoComplete="off"
+              />
+              <datalist id="home-popular-locations">
+                {popularLocations.map((item) => <option value={item.name} key={item.name} />)}
+              </datalist>
+              <button type="submit">Find Parking <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+
+          <div className="hero-actions home-secondary-actions">
+            <Link className="button button-quiet" to="/create-account">Create free account</Link>
+            <Link className="home-browse-link" to="/slots">Browse all parking spots <span aria-hidden="true">→</span></Link>
           </div>
 
           <div className="hero-proof">
@@ -110,6 +155,64 @@ function Home() {
           <span><strong>3 taps</strong> to reserve</span>
           <span><strong>0</strong> parking loops</span>
         </div>
+      </section>
+
+      <section className="popular-section" aria-labelledby="popular-heading">
+        <div className="popular-section-heading">
+          <div>
+            <span>YOUR CITY, WITH ROOM TO PARK</span>
+            <h2 id="popular-heading">Popular parking locations</h2>
+          </div>
+          <Link to="/slots">Explore all spots <span aria-hidden="true">↗</span></Link>
+        </div>
+        {locationError && <p className="popular-location-message" role="status">{locationError}</p>}
+        {!locationError && popularLocations.length === 0 ? (
+          <p className="popular-location-message">Parking locations will appear here as they are added to ParkBay.</p>
+        ) : (
+          <div className="popular-location-grid">
+            {popularLocations.map((item, index) => (
+              <Link
+                className={`popular-location-card popular-location-card-${index + 1}`}
+                to={`/slots?location=${encodeURIComponent(item.name)}`}
+                key={item.name}
+              >
+                <span className="popular-location-number">0{index + 1}</span>
+                <span className="popular-location-pin" aria-hidden="true">P</span>
+                <span className="popular-location-copy">
+                  <strong>{item.name}</strong>
+                  <small>{item.count} {item.count === 1 ? 'parking spot' : 'parking spots'}</small>
+                </span>
+                <span className="popular-location-arrow" aria-hidden="true">↗</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="feature-section" aria-labelledby="benefits-heading">
+        <div className="section-heading">
+          <p className="home-section-kicker">PARKBAY, MADE FOR YOUR ROUTINE</p>
+          <h2 id="benefits-heading">Less searching.<br /><em>More arriving.</em></h2>
+          <p className="home-benefits-intro">Useful parking information and a simple booking flow, from search to arrival.</p>
+        </div>
+        <div className="feature-list">
+          {features.map((feature) => (
+            <article className="feature-row" key={feature.number}>
+              <span className="feature-number">{feature.number}</span>
+              <h3>{feature.title}</h3>
+              <p>{feature.text}</p>
+              <span className="feature-arrow" aria-hidden="true">↗</span>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="home-cta">
+        <div>
+          <p className="home-section-kicker">MAKE YOUR NEXT ARRIVAL EASIER</p>
+          <h2>Your spot is<br /><em>one search away.</em></h2>
+        </div>
+        <Link className="button button-primary" to="/slots">Find Parking <span>↗</span></Link>
       </section>
     </main>
   );
