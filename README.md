@@ -10,7 +10,7 @@ ParkBay is a React and Express parking reservation application backed by MongoDB
 
 Email delivery and Cloudinary photo storage are optional in development. Without SMTP, verification/reset emails are printed by the API. Without Cloudinary credentials, photos are stored in `server/uploads`.
 
-## Configure
+# Configure
 
 Copy `server/.env.example` to `server/.env` and set at least `MONGO_URI` and a unique `JWT_SECRET`. Set `CLIENT_URL` to the Vite origin. To enable payments, add Razorpay test mode `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. For email, configure the SMTP variables. Set the Cloudinary variables to use hosted photo storage.
 
