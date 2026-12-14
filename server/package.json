@@ -1,12 +1,15 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "",
+  "description": "ParkBay API: real-time parking reservations",
   "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "seed:slots": "node scripts/seedSlots.js"
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "create-admin": "node scripts/createAdmin.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "migrate": "node scripts/migrateLegacy.js"
   },
   "keywords": [],
   "author": "",
@@ -14,14 +17,27 @@
   "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.1",
-    "socket.io": "^4.8.4"
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.7",
+    "qrcode": "^1.5.4",
+    "razorpay": "^2.9.8",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

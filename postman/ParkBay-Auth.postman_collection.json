@@ -1,0 +1,53 @@
+{
+  "info": {
+    "name": "ParkBay Auth and Health",
+    "description": "Checks the live ParkBay health, registration, duplicate email, OTP verification, login, and JWT-protected profile flow. Registration does not issue a token until OTP verification succeeds.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:5001/api" },
+    { "key": "name", "value": "ParkBay API Check" },
+    { "key": "email", "value": "" },
+    { "key": "phone", "value": "" },
+    { "key": "password", "value": "ParkBayCheck123!" },
+    { "key": "otp", "value": "" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('API and MongoDB are connected', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().database).to.eql('connected');", "});"] } }]
+    },
+    {
+      "name": "2. Register a unique customer",
+      "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["const run = Date.now().toString();", "pm.collectionVariables.set('email', 'parkbay.' + run + '@example.test');", "pm.collectionVariables.set('phone', '9' + run.slice(-9));"] } }, { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Registration creates a pending verified account', function () {", "  pm.response.to.have.status(201);", "  const data = pm.response.json();", "  pm.expect(data.requiresVerification).to.eql(true);", "  pm.expect(data.email).to.eql(pm.collectionVariables.get('email'));", "  pm.expect(data.token).to.be.undefined;", "});"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{name}}\",\n  \"email\": \"{{email}}\",\n  \"phone\": \"{{phone}}\",\n  \"role\": \"customer\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}" }, "url": "{{baseUrl}}/auth/register" }
+    },
+    {
+      "name": "3. Duplicate registration is rejected",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Duplicate email returns 409', function () {", "  pm.response.to.have.status(409);", "  pm.expect(pm.response.json().code).to.eql('DUPLICATE_EMAIL');", "});"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{name}}\",\n  \"email\": \"{{email}}\",\n  \"phone\": \"{{phone}}\",\n  \"role\": \"customer\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}" }, "url": "{{baseUrl}}/auth/register" }
+    },
+    {
+      "name": "4. Verify email OTP (copy OTP from API console)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('OTP verification returns a safe user and JWT', function () {", "  pm.response.to.have.status(200);", "  const data = pm.response.json();", "  pm.expect(data.token).to.be.a('string').and.not.empty;", "  pm.expect(data.user.password).to.be.undefined;", "  pm.collectionVariables.set('token', data.token);", "});"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"{{otp}}\"\n}" }, "url": "{{baseUrl}}/auth/verify-otp", "description": "Run after Register. In development, copy the six-digit OTP from the API console and set the collection variable otp." }
+    },
+    {
+      "name": "5. Login returns JWT",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Login returns a JWT for the verified user', function () {", "  pm.response.to.have.status(200);", "  const data = pm.response.json();", "  pm.expect(data.token).to.be.a('string').and.not.empty;", "  pm.expect(data.user.password).to.be.undefined;", "  pm.collectionVariables.set('token', data.token);", "});"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }, "url": "{{baseUrl}}/auth/login" }
+    },
+    {
+      "name": "6. Protected current-user endpoint",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('JWT grants access to the matching profile', function () {", "  pm.response.to.have.status(200);", "  pm.expect(pm.response.json().user.email).to.eql(pm.collectionVariables.get('email'));", "});"] } }],
+      "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] }, "url": "{{baseUrl}}/auth/me" }
+    },
+    {
+      "name": "7. Protected endpoint rejects missing token",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Missing JWT is rejected', function () {", "  pm.response.to.have.status(401);", "  pm.expect(pm.response.json().code).to.eql('NO_TOKEN');", "});"] } }],
+      "request": { "method": "GET", "auth": { "type": "noauth" }, "url": "{{baseUrl}}/auth/me" }
+    }
+  ]
+}

@@ -1,77 +1,32 @@
-const crypto = require('crypto');
-const mongoose = require('mongoose');
+const env = require('../config/env');
 const ParkingSlot = require('../models/ParkingSlot');
-const { emitAvailabilityUpdate } = require('../utils/parkingEvents');
+const AppError = require('../utils/AppError');
+const { safeEqual } = require('../utils/tokens');
+const { broadcastAvailability } = require('../services/availabilityService');
 
+// Optional hardware integration: occupancy sensors report whether a bay is
+// physically occupied. Authenticated with the SENSOR_API_KEY shared secret.
 const updateOccupancy = async (req, res) => {
-  const expectedKey = process.env.SENSOR_API_KEY;
-  const providedKey = req.get('x-sensor-api-key');
+  if (!env.sensorApiKey) throw new AppError(503, 'Sensor integration is not configured.');
+  if (!safeEqual(req.get('x-sensor-api-key') || '', env.sensorApiKey)) throw new AppError(401, 'Invalid sensor credentials.');
 
-  if (!expectedKey) {
-    return res.status(503).json({ success: false, message: 'Sensor integration is not configured.' });
+  const { slotId, isOccupied, observedAt } = req.body;
+  const observed = new Date(observedAt);
+  const now = Date.now();
+  if (observed.getTime() > now + 60_000 || observed.getTime() < now - 5 * 60_000) {
+    throw new AppError(400, 'observedAt must be within five minutes of server time.');
   }
-  if (
-    typeof providedKey !== 'string'
-    || Buffer.byteLength(providedKey) !== Buffer.byteLength(expectedKey)
-    || !crypto.timingSafeEqual(Buffer.from(providedKey), Buffer.from(expectedKey))
-  ) {
-    return res.status(401).json({ success: false, message: 'Invalid sensor credentials.' });
+  const slot = await ParkingSlot.findOneAndUpdate(
+    { _id: slotId, $or: [{ sensorUpdatedAt: null }, { sensorUpdatedAt: { $lt: observed } }] },
+    { $set: { sensorOccupied: isOccupied, sensorUpdatedAt: observed } },
+    { returnDocument: 'after' },
+  );
+  if (!slot) {
+    if (await ParkingSlot.exists({ _id: slotId })) throw new AppError(409, 'A newer sensor reading is already recorded.');
+    throw new AppError(404, 'Parking slot not found.');
   }
-
-  const { slotId, isOccupied, observedAt, deviceId } = req.body;
-  if (!mongoose.isValidObjectId(slotId) || typeof isOccupied !== 'boolean') {
-    return res.status(400).json({ success: false, message: 'A valid slotId and boolean isOccupied value are required.' });
-  }
-  const observationTime = new Date(observedAt);
-  const now = new Date();
-  if (
-    Number.isNaN(observationTime.getTime())
-    || observationTime > new Date(now.getTime() + 60_000)
-    || observationTime < new Date(now.getTime() - 5 * 60_000)
-  ) {
-    return res.status(400).json({ success: false, message: 'observedAt must be within five minutes of server time.' });
-  }
-
-  try {
-    const slot = await ParkingSlot.findOneAndUpdate(
-      {
-        _id: slotId,
-        $or: [
-          { sensorUpdatedAt: { $lt: observationTime } },
-          { sensorUpdatedAt: null },
-          { sensorUpdatedAt: { $exists: false } },
-        ],
-      },
-      {
-        $set: {
-          sensorOccupied: isOccupied,
-          sensorUpdatedAt: observationTime,
-          sensorDeviceId: typeof deviceId === 'string' ? deviceId.slice(0, 100) : null,
-        },
-      },
-      { returnDocument: 'after', runValidators: true },
-    );
-
-    if (!slot) {
-      const exists = await ParkingSlot.exists({ _id: slotId });
-      return exists
-        ? res.status(409).json({ success: false, message: 'A newer sensor reading is already recorded.' })
-        : res.status(404).json({ success: false, message: 'Parking slot not found.' });
-    }
-
-    emitAvailabilityUpdate(req.app.get('io'), slot.location).catch((error) => {
-      console.error('Unable to broadcast sensor availability:', error.message);
-    });
-    return res.status(200).json({
-      success: true,
-      slotId: slot._id,
-      isOccupied: slot.sensorOccupied,
-      observedAt: slot.sensorUpdatedAt,
-    });
-  } catch (error) {
-    console.error('Unable to update sensor occupancy:', error.message);
-    return res.status(500).json({ success: false, message: 'Unable to record sensor occupancy.' });
-  }
+  broadcastAvailability(slot.parking);
+  res.json({ success: true, slotId: slot._id, isOccupied: slot.sensorOccupied, observedAt: slot.sensorUpdatedAt });
 };
 
 module.exports = { updateOccupancy };

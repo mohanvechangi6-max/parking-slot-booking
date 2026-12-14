@@ -1,46 +1,44 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { homePathFor, useAuth } from '../context/AuthContext';
+import NotificationBell from './NotificationBell';
 
 function Navbar() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const isHome = location.pathname === '/';
-  const isLogin = location.pathname === '/login';
+  const isAuthPage = ['/login', '/verify-email', '/reset-password', '/forgot-password'].includes(location.pathname);
+  const isOwnerPage = location.pathname.startsWith('/owner');
 
-  const handleLogout = () => {
-    logout();
+  if (location.pathname === '/parkings') return null;
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    await logout();
     navigate('/login');
   };
 
   const handleBack = () => {
-    const historyIndex = window.history.state?.idx;
-    if (typeof historyIndex === 'number' && historyIndex > 0) {
-      navigate(-1);
-      return;
-    }
-
-    navigate(location.pathname === '/' ? '/slots' : '/');
+    if (typeof window.history.state?.idx === 'number' && window.history.state.idx > 0) navigate(-1);
+    else navigate('/');
   };
 
+  const linkClass = ({ isActive }) => (isActive ? (isHome ? 'home-nav-active' : isAuthPage ? 'login-nav-active' : 'pb-nav-active') : undefined);
+  const close = () => setMenuOpen(false);
+
   return (
-    <header className={isHome ? 'home-navbar' : isLogin ? 'login-navbar' : 'border-b border-slate-200 bg-white'}>
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4" aria-label="Main navigation">
+    <header className={isHome ? 'home-navbar' : isAuthPage ? 'login-navbar' : 'pb-navbar'}>
+      <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-4" aria-label="Main navigation">
         {!isHome && (
-          <button
-            type="button"
-            className={`navbar-back ${isLogin ? 'navbar-back-login' : 'navbar-back-default'}`}
-            onClick={handleBack}
-            aria-label="Go back"
-          >
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M12.5 4.5 7 10l5.5 5.5M7.5 10H17" />
-            </svg>
+          <button type="button" className={`navbar-back ${isAuthPage ? 'navbar-back-login' : 'navbar-back-default'}`} onClick={handleBack} aria-label="Go back">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5M7.5 10H17" /></svg>
             <span>Back</span>
           </button>
         )}
 
-        <Link className={`parkbay-brand ${isHome ? 'parkbay-brand-home' : ''}`} to="/" aria-label="ParkBay home">
+        <Link className={`parkbay-brand ${isHome ? 'parkbay-brand-home' : ''}`} to="/" aria-label="ParkBay home" onClick={close}>
           <span className="parkbay-brand-icon" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none">
               <path d="M7 25V7h9.2c5 0 8.3 2.7 8.3 7s-3.3 7-8.3 7h-3.5v4H7Z" />
@@ -50,33 +48,27 @@ function Navbar() {
           <span>Park<span className="parkbay-brand-accent">Bay</span></span>
         </Link>
 
-        <div className={isHome ? 'home-nav-links' : isLogin ? 'login-nav-links' : 'flex items-center gap-5 text-sm font-medium text-slate-600'}>
-          {!isHome && <Link to="/">Home</Link>}
-          <Link className={location.pathname.startsWith('/slots') ? (isHome ? 'home-nav-active' : isLogin ? 'login-nav-active' : 'text-slate-950') : undefined} to="/slots">
-            Slots
-          </Link>
-          {user && <Link to="/my-bookings">My bookings</Link>}
-          {user?.role === 'admin' && <Link to="/admin/slots">Admin</Link>}
+        <button type="button" className={`pb-menu-toggle ${isHome || isAuthPage ? 'is-dark' : ''}`} aria-expanded={menuOpen} aria-controls="pb-nav-links" onClick={() => setMenuOpen((v) => !v)}>
+          <span className="sr-only">Toggle menu</span>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d={menuOpen ? 'M6 6l12 12M18 6 6 18' : 'M4 7h16M4 12h16M4 17h16'} /></svg>
+        </button>
+
+        <div id="pb-nav-links" className={`${isHome ? 'home-nav-links' : isAuthPage ? 'login-nav-links' : 'pb-nav-links'} ${menuOpen ? 'is-open' : ''}`}>
+          {!isOwnerPage && <NavLink className={linkClass} to="/" onClick={close}>Home</NavLink>}
+          {!isOwnerPage && <NavLink className={linkClass} to="/parkings" onClick={close}>Slots</NavLink>}
+          {user?.role === 'owner' && <NavLink className={linkClass} to="/owner" onClick={close}>Owner dashboard</NavLink>}
+          {user?.role === 'owner' && <NavLink className={linkClass} to="/owner/profile" onClick={close}>Profile</NavLink>}
+          {user?.role === 'admin' && <NavLink className={linkClass} to="/admin" onClick={close}>Admin</NavLink>}
           {user ? (
             <>
-              <span className="hidden text-slate-400 sm:inline">{user.name}</span>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="navbar-logout-button"
-              >
-                Log out
-              </button>
+              <NotificationBell dark={isHome || isAuthPage} />
+              <Link className="pb-nav-user" to={homePathFor(user)} onClick={close} title={user.email}>{user.name.split(' ')[0]}</Link>
+              <button type="button" onClick={handleLogout} className="navbar-logout-button">Log out</button>
             </>
           ) : (
             <>
-              <Link to="/login">Log in</Link>
-              <Link
-                to="/create-account"
-                className="rounded-lg bg-slate-950 px-3 py-2 text-white transition hover:bg-slate-700"
-              >
-                Registration
-              </Link>
+              <NavLink className={linkClass} to="/login" onClick={close}>Log in</NavLink>
+              <Link to="/register" onClick={close} className="rounded-lg bg-slate-950 px-3 py-2 text-white transition hover:bg-slate-700">Register</Link>
             </>
           )}
         </div>

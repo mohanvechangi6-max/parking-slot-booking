@@ -1,25 +1,14 @@
 import { io } from 'socket.io-client';
+import { SOCKET_URL } from './api';
 
-const apiUrl = import.meta.env.VITE_API_URL || (
-  import.meta.env.DEV
-    ? 'http://127.0.0.1:5000/api'
-    : 'https://parking-slot-backend-pnvw.onrender.com/api'
-);
-const socketUrl = import.meta.env.VITE_SOCKET_URL || apiUrl.replace(/\/api\/?$/, '');
+export const socket = io(SOCKET_URL, { autoConnect: false, transports: ['websocket', 'polling'] });
 
-export const socket = io(socketUrl, {
-  autoConnect: false,
-  auth: {},
-});
-
+// (Re)connects with the current token so the server can place the socket in
+// the user's private rooms. Anonymous sockets still receive public availability.
 export const connectSocket = (token) => {
   socket.auth = token ? { token } : {};
-  if (socket.connected) {
-    socket.disconnect();
-  }
+  if (socket.connected) socket.disconnect();
   socket.connect();
 };
 
-export const disconnectSocket = () => {
-  socket.disconnect();
-};
+export const disconnectSocket = () => socket.disconnect();

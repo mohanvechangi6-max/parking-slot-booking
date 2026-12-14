@@ -1,98 +1,71 @@
 const mongoose = require('mongoose');
 
+const BOOKING_STATUSES = ['pending', 'confirmed', 'active', 'completed', 'cancelled', 'expired'];
+const PAYMENT_STATUSES = ['unpaid', 'paid', 'failed', 'refund_pending', 'refunded'];
+
 const bookingSchema = new mongoose.Schema(
   {
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: [true, 'User is required.'],
+    bookingCode: { type: String, required: true, unique: true },
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    parking: { type: mongoose.Schema.Types.ObjectId, ref: 'Parking', required: true, index: true },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    slot: { type: mongoose.Schema.Types.ObjectId, ref: 'ParkingSlot', default: null },
+    slotNumber: { type: String, default: '' },
+    startTime: { type: Date, required: true },
+    endTime: { type: Date, required: true },
+    vehicleType: { type: String, enum: ['Car', 'Bike', 'SUV', 'EV'], default: 'Car' },
+    vehicleNumber: { type: String, required: [true, 'Vehicle number is required.'], trim: true, uppercase: true, maxlength: 20 },
+    pricing: {
+      hourlyPrice: Number,
+      dailyPrice: Number,
+      days: Number,
+      extraHours: Number,
+      billedHours: Number,
     },
-    slot: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'ParkingSlot',
-      required: [true, 'Parking slot is required.'],
-    },
-    startTime: {
-      type: Date,
-      required: [true, 'Start time is required.'],
-    },
-    endTime: {
-      type: Date,
-      required: [true, 'End time is required.'],
-    },
-    status: {
+    amount: { type: Number, required: true, min: 0 },
+    currency: { type: String, default: 'INR' },
+    status: { type: String, enum: BOOKING_STATUSES, default: 'pending', index: true },
+    approvalStatus: {
       type: String,
-      enum: ['pending', 'confirmed', 'completed', 'cancelled', 'expired'],
-      default: 'pending',
+      enum: ['not_required', 'awaiting', 'approved', 'rejected'],
+      default: 'not_required',
     },
-    totalFee: {
-      type: Number,
-      default: 0,
-      min: [0, 'Total fee cannot be negative.'],
-    },
-    basePricePerHour: {
-      type: Number,
-      min: [0, 'Hourly rate cannot be negative.'],
-    },
-    peakPeriods: {
-      type: [{
-        startTime: { type: String, required: true },
-        endTime: { type: String, required: true },
-        multiplier: { type: Number, required: true, min: 1, max: 10 },
-      }],
-      default: [],
-    },
-    paymentExpiresAt: {
-      type: Date,
-      default: null,
-    },
-    vehicleType: {
-      type: String,
-      enum: ['Car', 'SUV', 'Bike', 'Electric Vehicle'],
-      default: 'Car',
-    },
-    vehicleNumber: {
-      type: String,
-      trim: true,
-      uppercase: true,
-    },
-    paymentMethod: {
-      type: String,
-      enum: ['UPI', 'Credit / Debit Card', 'Cash'],
-      default: 'UPI',
-    },
-    paymentStatus: {
-      type: String,
-      enum: ['pending', 'paid', 'failed', 'refunded'],
-      default: 'pending',
-    },
-    paidAt: {
-      type: Date,
-      default: null,
-    },
-    refundStatus: {
-      type: String,
-      enum: ['not_applicable', 'pending', 'refunded'],
-      default: 'not_applicable',
-    },
-    entryTime: {
-      type: Date,
-      default: null,
-    },
-    exitTime: {
-      type: Date,
-      default: null,
-    },
+    paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'unpaid' },
+    // online = Razorpay at booking time; offline = paid at the parking counter (cash/UPI/card).
+    paymentMethod: { type: String, enum: ['online', 'offline'], default: 'online' },
+    payment: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: null },
+    holdExpiresAt: { type: Date, default: null },
+    qrToken: { type: String, default: null },
+    checkedInAt: { type: Date, default: null },
+    checkedOutAt: { type: Date, default: null },
+    // Time beyond the booked departure (after the grace period), charged per started hour.
+    overstayMinutes: { type: Number, default: 0, min: 0 },
+    overstayCharge: { type: Number, default: 0, min: 0 },
+    endReminderSentAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
+    cancelledBy: { type: String, enum: ['customer', 'owner', 'admin', 'system', null], default: null },
+    cancellationReason: { type: String, trim: true, maxlength: 300, default: '' },
+    refundAmount: { type: Number, default: 0 },
+    reminderSentAt: { type: Date, default: null },
+    reviewed: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
 
-bookingSchema.index({ status: 1, paymentStatus: 1, paymentExpiresAt: 1 });
+bookingSchema.index({ status: 1, holdExpiresAt: 1 });
+bookingSchema.index({ status: 1, startTime: 1 });
+bookingSchema.index({ status: 1, endTime: 1 });
+bookingSchema.index({ user: 1, paymentMethod: 1, paymentStatus: 1, status: 1 });
+bookingSchema.index({ user: 1, startTime: -1 });
+bookingSchema.index({ owner: 1, createdAt: -1 });
+bookingSchema.index({ qrToken: 1 }, { unique: true, partialFilterExpression: { qrToken: { $type: 'string' } } });
 
-bookingSchema.pre('validate', function validateTimeRange() {
+bookingSchema.pre('validate', function validateTimes() {
   if (this.startTime && this.endTime && this.endTime <= this.startTime) {
-    this.invalidate('endTime', 'End time must be after start time.');
+    this.invalidate('endTime', 'Departure must be after arrival.');
   }
 });
+
+bookingSchema.statics.STATUSES = BOOKING_STATUSES;
 
 module.exports = mongoose.models.Booking || mongoose.model('Booking', bookingSchema);

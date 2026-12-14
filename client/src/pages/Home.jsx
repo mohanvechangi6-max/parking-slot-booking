@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import slotService from '../services/slotService';
+import { parkingService } from '../services/parkbayService';
+import { formatMoney } from '../utils/format';
 
 const features = [
   {
@@ -33,17 +34,9 @@ function Home() {
 
   useEffect(() => {
     let active = true;
-    slotService.getSlots({ page: 1, limit: 100 })
+    parkingService.search({ sort: 'rating', limit: 8 })
       .then((data) => {
-        if (!active) return;
-        const counts = new Map();
-        (data.slots || []).filter((slot) => slot.isActive).forEach((slot) => {
-          counts.set(slot.location, (counts.get(slot.location) || 0) + 1);
-        });
-        setPopularLocations([...counts.entries()]
-          .map(([name, count]) => ({ name, count }))
-          .sort((first, second) => second.count - first.count)
-          .slice(0, 4));
+        if (active) setPopularLocations(data.parkings);
       })
       .catch(() => {
         if (active) setLocationError('Parking locations are temporarily unavailable.');
@@ -55,7 +48,7 @@ function Home() {
   const handleLocationSearch = (event) => {
     event.preventDefault();
     const searchLocation = location.trim();
-    navigate(searchLocation ? `/slots?location=${encodeURIComponent(searchLocation)}` : '/slots');
+    navigate(searchLocation ? `/parkings?q=${encodeURIComponent(searchLocation)}` : '/parkings');
   };
 
   return (
@@ -130,21 +123,48 @@ function Home() {
                 autoComplete="off"
               />
               <datalist id="home-popular-locations">
-                {popularLocations.map((item) => <option value={item.name} key={item.name} />)}
+                {popularLocations.map((item) => <option value={item.address.city} key={item._id} />)}
               </datalist>
               <button type="submit">Find Parking <span aria-hidden="true">↗</span></button>
             </div>
           </form>
 
           <div className="hero-actions home-secondary-actions">
-            <Link className="button button-quiet" to="/create-account">Create free account</Link>
-            <Link className="home-browse-link" to="/slots">Browse all parking spots <span aria-hidden="true">→</span></Link>
+            <Link className="button button-quiet" to="/register">Create free account</Link>
+            <Link className="home-browse-link" to="/parkings">Browse all parking spots <span aria-hidden="true">→</span></Link>
           </div>
 
           <div className="hero-proof">
             <span>●</span> Live availability <i /> <span>⌁</span> Instant confirmation
           </div>
         </div>
+
+        <aside className="home-hero-map-preview" aria-label="Live parking map preview">
+          <div className="home-hero-map-surface">
+            <svg viewBox="0 0 480 260" role="img" aria-label="Stylized live parking map">
+              <path className="home-map-park" d="M18 20 176 8l34 43-22 58-149 14L6 67Zm284 146 144-18 17 91-156 25-36-44Z" />
+              <path className="home-map-road" d="m-20 174 525-76M72-18l114 303M280-20 177 282M360-20 463 286M-8 71l488 128" />
+              <path className="home-map-road-line" d="m-20 174 525-76M72-18l114 303M280-20 177 282M360-20 463 286M-8 71l488 128" />
+              <path className="home-map-lane" d="m17 32 121-10 18 27-16 30-117 12Zm200 36 96-12-13 39-82 14Zm-25 122 95-14 17 27-93 17Z" />
+            </svg>
+            {[
+              ['home-map-pin-one', 'P'],
+              ['home-map-pin-two', 'P'],
+              ['home-map-pin-three', 'P'],
+              ['home-map-pin-four', 'P'],
+            ].map(([className, label]) => (
+              <span className={`home-map-pin ${className}`} key={className}><b>{label}</b></span>
+            ))}
+            <span className="home-map-preview-label">LIVE MAP</span>
+          </div>
+          <div className="home-map-status-card">
+            <span className="home-map-status-title"><i /> LIVE PARKING</span>
+            <strong>{popularLocations.reduce((sum, parking) => sum + (parking.availability?.availableNow || 0), 0)} <small>open now</small></strong>
+            {popularLocations.length > 0 && (
+              <span>Starting at {formatMoney(Math.min(...popularLocations.map((parking) => Number(parking.hourlyPrice || 0))))}/hr</span>
+            )}
+          </div>
+        </aside>
 
       </section>
 
@@ -163,7 +183,7 @@ function Home() {
             <span>YOUR CITY, WITH ROOM TO PARK</span>
             <h2 id="popular-heading">Popular parking locations</h2>
           </div>
-          <Link to="/slots">Explore all spots <span aria-hidden="true">↗</span></Link>
+          <Link to="/parkings">Explore all spots <span aria-hidden="true">↗</span></Link>
         </div>
         {locationError && <p className="popular-location-message" role="status">{locationError}</p>}
         {!locationError && popularLocations.length === 0 ? (
@@ -173,14 +193,14 @@ function Home() {
             {popularLocations.map((item, index) => (
               <Link
                 className={`popular-location-card popular-location-card-${index + 1}`}
-                to={`/slots?location=${encodeURIComponent(item.name)}`}
-                key={item.name}
+                to={`/parkings/${item._id}`}
+                key={item._id}
               >
                 <span className="popular-location-number">0{index + 1}</span>
                 <span className="popular-location-pin" aria-hidden="true">P</span>
                 <span className="popular-location-copy">
                   <strong>{item.name}</strong>
-                  <small>{item.count} {item.count === 1 ? 'parking spot' : 'parking spots'}</small>
+                  <small>{item.address.city} · {item.availability.availableNow} of {item.availability.activeSlots} free now · {formatMoney(item.hourlyPrice)}/hr</small>
                 </span>
                 <span className="popular-location-arrow" aria-hidden="true">↗</span>
               </Link>
@@ -212,7 +232,7 @@ function Home() {
           <p className="home-section-kicker">MAKE YOUR NEXT ARRIVAL EASIER</p>
           <h2>Your spot is<br /><em>one search away.</em></h2>
         </div>
-        <Link className="button button-primary" to="/slots">Find Parking <span>↗</span></Link>
+        <Link className="button button-primary" to="/parkings">Find Parking <span>↗</span></Link>
       </section>
     </main>
   );

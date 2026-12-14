@@ -1,85 +1,31 @@
 const mongoose = require('mongoose');
 
+// A reservation entry is pushed with a single atomic conditional update that
+// only succeeds when no overlapping, still-valid reservation exists on the slot.
+// This is what prevents double bookings without multi-document transactions.
+const reservationSchema = new mongoose.Schema({
+  booking: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', required: true },
+  startTime: { type: Date, required: true },
+  endTime: { type: Date, required: true },
+  // Set while the customer is in checkout. null = confirmed (permanent) reservation.
+  holdExpiresAt: { type: Date, default: null },
+}, { _id: false });
+
 const parkingSlotSchema = new mongoose.Schema(
   {
-    slotNumber: {
-      type: String,
-      required: [true, 'Slot number is required.'],
-      unique: true,
-      trim: true,
-    },
-    location: {
-      type: String,
-      required: [true, 'Location is required.'],
-      trim: true,
-    },
-    pricePerHour: {
-      type: Number,
-      required: [true, 'Price per hour is required.'],
-      min: [0, 'Price per hour cannot be negative.'],
-    },
-    latitude: {
-      type: Number,
-      min: [-90, 'Latitude must be between -90 and 90.'],
-      max: [90, 'Latitude must be between -90 and 90.'],
-    },
-    longitude: {
-      type: Number,
-      min: [-180, 'Longitude must be between -180 and 180.'],
-      max: [180, 'Longitude must be between -180 and 180.'],
-    },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
-    peakPeriods: {
-      type: [{
-        startTime: { type: String, required: true },
-        endTime: { type: String, required: true },
-        multiplier: { type: Number, required: true, min: 1, max: 10 },
-      }],
-      default: [],
-    },
-    sensorOccupied: {
-      type: Boolean,
-      default: null,
-    },
-    sensorUpdatedAt: {
-      type: Date,
-      default: null,
-    },
-    sensorDeviceId: {
-      type: String,
-      trim: true,
-      default: null,
-    },
-    reservations: [{
-      booking: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Booking',
-        required: true,
-      },
-      startTime: {
-        type: Date,
-        required: true,
-      },
-      endTime: {
-        type: Date,
-        required: true,
-      },
-    }],
-    createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-    },
+    parking: { type: mongoose.Schema.Types.ObjectId, ref: 'Parking', required: true, index: true },
+    slotNumber: { type: String, required: [true, 'Slot number is required.'], trim: true, uppercase: true, maxlength: 20 },
+    vehicleType: { type: String, enum: ['Any', 'Car', 'Bike', 'SUV', 'EV'], default: 'Any' },
+    // false = under maintenance / blocked by the owner.
+    isActive: { type: Boolean, default: true },
+    sensorOccupied: { type: Boolean, default: null },
+    sensorUpdatedAt: { type: Date, default: null },
+    reservations: { type: [reservationSchema], default: [] },
   },
-  { timestamps: true },
+  { timestamps: true, collection: 'parking_slots' },
 );
 
-parkingSlotSchema.pre('validate', function validateCoordinates() {
-  if ((this.latitude == null) !== (this.longitude == null)) {
-    this.invalidate('latitude', 'Latitude and longitude must both be provided.');
-  }
-});
+parkingSlotSchema.index({ parking: 1, slotNumber: 1 }, { unique: true });
+parkingSlotSchema.index({ 'reservations.booking': 1 });
 
 module.exports = mongoose.models.ParkingSlot || mongoose.model('ParkingSlot', parkingSlotSchema);

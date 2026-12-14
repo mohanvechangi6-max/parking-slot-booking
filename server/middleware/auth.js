@@ -1,50 +1,56 @@
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const AppError = require('../utils/AppError');
+const { verifyAuthToken } = require('../utils/tokens');
+
+// Resolves a JWT into an active user, or throws an AppError.
+const resolveUserFromToken = async (token) => {
+  let decoded;
+  try {
+    decoded = verifyAuthToken(token);
+  } catch {
+    throw new AppError(401, 'Your session has expired. Please log in again.', 'INVALID_TOKEN');
+  }
+  const user = await User.findById(decoded.id).select('+tokenVersion');
+  if (!user || (user.tokenVersion || 0) !== (decoded.v || 0)) {
+    throw new AppError(401, 'Your session is no longer valid. Please log in again.', 'INVALID_TOKEN');
+  }
+  if (user.status === 'suspended') {
+    throw new AppError(403, 'This account has been suspended. Contact support.', 'ACCOUNT_SUSPENDED');
+  }
+  if (!user.isEmailVerified) {
+    throw new AppError(403, 'Verify your email address to continue.', 'EMAIL_NOT_VERIFIED');
+  }
+  return user;
+};
 
 const protect = async (req, res, next) => {
-  try {
-    const authorization = req.headers.authorization;
-
-    if (!authorization || !authorization.startsWith('Bearer ')) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication token is required.',
-      });
-    }
-
-    const token = authorization.split(' ')[1];
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || 'development-secret',
-    );
-    const user = await User.findById(decoded.id);
-
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'The user for this token no longer exists.',
-      });
-    }
-
-    req.user = user;
-    return next();
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid or expired authentication token.',
-    });
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) {
+    throw new AppError(401, 'Please log in to continue.', 'NO_TOKEN');
   }
+  req.user = await resolveUserFromToken(header.slice(7));
+  next();
 };
 
-const adminOnly = (req, res, next) => {
-  if (!req.user || req.user.role !== 'admin') {
-    return res.status(403).json({
-      success: false,
-      message: 'Admin access is required.',
-    });
+// Attaches req.user when a valid token is present, but never rejects.
+const optionalAuth = async (req, res, next) => {
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ')) {
+    try {
+      req.user = await resolveUserFromToken(header.slice(7));
+    } catch {
+      req.user = null;
+    }
   }
-
-  return next();
+  next();
 };
 
-module.exports = { protect, adminOnly };
+// Role-based access control: authorize('owner', 'admin')
+const authorize = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    throw new AppError(403, 'You do not have permission to perform this action.', 'FORBIDDEN');
+  }
+  next();
+};
+
+module.exports = { protect, optionalAuth, authorize, resolveUserFromToken };

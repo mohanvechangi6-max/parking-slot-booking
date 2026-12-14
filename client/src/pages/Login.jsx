@@ -1,43 +1,42 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { homePathFor, useAuth } from '../context/AuthContext';
+import { getErrorMessage } from '../services/api';
 
 const revealLetters = (text, startDelay = 0) => Array.from(text).map((letter, index) => (
-  <span
-    className="login-title-letter"
-    style={{ animationDelay: `${startDelay + index * 75}ms` }}
-    key={`${text}-${index}`}
-  >
-    {letter === ' ' ? '\u00a0' : letter}
+  <span className="login-title-letter" style={{ animationDelay: `${startDelay + index * 75}ms` }} key={`${text}-${index}`}>
+    {letter === ' ' ? ' ' : letter}
   </span>
 ));
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState({ email: location.state?.email || '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleChange = (event) => {
-    setForm((currentForm) => ({ ...currentForm, [event.target.name]: event.target.value }));
-  };
+  const handleChange = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
-
-    if (!form.email || !form.password) {
+    if (!form.email.trim() || !form.password) {
       setError('Email and password are required.');
       return;
     }
-
     setLoading(true);
     try {
-      await login(form);
-      navigate('/slots', { replace: true });
+      const user = await login({ email: form.email.trim(), password: form.password });
+      const from = location.state?.from;
+      navigate(from && !from.startsWith('/login') ? from : homePathFor(user), { replace: true });
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to log in. Please try again.');
+      if (requestError.response?.data?.code === 'EMAIL_NOT_VERIFIED') {
+        navigate(`/verify-email?email=${encodeURIComponent(form.email.trim())}`, { state: { notice: requestError.response.data.message, devOtp: requestError.response.data.details?.devOtp } });
+        return;
+      }
+      setError(getErrorMessage(requestError, 'Unable to log in. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -52,9 +51,7 @@ function Login() {
             <p className="login-kicker">PARK A LITTLE BETTER</p>
             <h1 aria-label="Your city Your spot.">
               <span className="login-title-line" aria-hidden="true">{revealLetters('Your city')}</span>
-              <span className="login-title-line" aria-hidden="true">
-                {revealLetters('Your ', 760)}<em>{revealLetters('spot.', 1185)}</em>
-              </span>
+              <span className="login-title-line" aria-hidden="true">{revealLetters('Your ', 760)}<em>{revealLetters('spot.', 1185)}</em></span>
             </h1>
             <p>Find your place in the city and get on with what matters.</p>
           </div>
@@ -68,9 +65,10 @@ function Login() {
             <p>Log in to pick up where you left off.</p>
           </div>
 
+          {location.state?.notice && !error && <div role="status" className="login-notice">{location.state.notice}</div>}
           {error && <div role="alert" className="login-error">{error}</div>}
 
-          <form className="login-form" onSubmit={handleSubmit}>
+          <form className="login-form" onSubmit={handleSubmit} noValidate>
             <label>Email address
               <input name="email" type="email" value={form.email} onChange={handleChange} autoComplete="email" placeholder="you@example.com" required />
             </label>
@@ -81,7 +79,7 @@ function Login() {
             <button type="submit" disabled={loading}><span>{loading ? 'Logging in...' : 'Log in to ParkBay'}</span><b aria-hidden="true">&#8599;</b></button>
           </form>
 
-          <p className="login-create-account">New to ParkBay? <Link to="/create-account">Create an account <span aria-hidden="true">&#8594;</span></Link></p>
+          <p className="login-create-account">New to ParkBay? <Link to="/register">Create an account <span aria-hidden="true">&#8594;</span></Link></p>
           <div className="login-panel-foot"><span>© PARKBAY</span><span>MADE FOR THE WAY YOU MOVE</span></div>
         </section>
       </div>

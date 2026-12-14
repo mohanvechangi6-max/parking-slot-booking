@@ -1,32 +1,16 @@
 const express = require('express');
-const {
-  checkoutBooking,
-  checkInBooking,
-  confirmPayment,
-  createBooking,
-  deleteBooking,
-  getBookingById,
-  getBookings,
-  getBookingStats,
-  getMyBookings,
-  markRefunded,
-  updateBooking,
-} = require('../controllers/bookingController');
-const { adminOnly, protect } = require('../middleware/auth');
+const controller = require('../controllers/bookingController');
+const { protect, authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { booking, idParams } = require('../validators/schemas');
 
 const router = express.Router();
 
-router.get('/mine', protect, getMyBookings);
-router.get('/stats', protect, adminOnly, getBookingStats);
-router.get('/', protect, adminOnly, getBookings);
-router.post('/', protect, createBooking);
-router.patch('/:id/checkout', protect, checkoutBooking);
-router.patch('/:id/check-in', protect, adminOnly, checkInBooking);
-router.patch('/:id/payment', protect, adminOnly, confirmPayment);
-router.patch('/:id/refund', protect, adminOnly, markRefunded);
-router.route('/:id')
-  .get(protect, getBookingById)
-  .put(protect, updateBooking)
-  .delete(protect, deleteBooking);
+router.use(protect);
+router.post('/', authorize('customer'), validate({ body: booking.create }), controller.createBooking);
+router.get('/mine', validate({ query: booking.mine }), controller.listMyBookings);
+router.get('/:id', validate({ params: idParams }), controller.getBooking);
+router.get('/:id/checkout', authorize('customer'), validate({ params: idParams }), controller.getCheckout);
+router.post('/:id/cancel', validate({ params: idParams, body: booking.cancel }), controller.cancelBooking);
 
 module.exports = router;

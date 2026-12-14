@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "ParkBay API",
-    "description": "Postman collection for the ParkBay parking slot booking API. Register and log in first. For admin-only requests, promote the test user to admin in MongoDB, then run Login again so {{token}} contains the admin JWT. The Overlapping Booking request intentionally expects HTTP 400.",
+    "description": "LEGACY: This collection targets an earlier ParkBay API layout and its registration flow expects a JWT before email verification. Use ParkBay-Auth.postman_collection.json for the current API health, registration, duplicate handling, OTP, login, and protected-route checks.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,7 +17,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:5000/api"
+      "value": "http://127.0.0.1:5001/api"
     },
     {
       "key": "token",

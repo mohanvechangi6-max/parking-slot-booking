@@ -1,34 +1,18 @@
 const express = require('express');
-const {
-  createSlot,
-  deleteSlot,
-  getAvailableSlots,
-  getSlotById,
-  getSlotQuote,
-  getSlots,
-  getSlotStats,
-  updateLocationPricing,
-  updateSlot,
-} = require('../controllers/slotController');
-const { getAvailabilityForecast, getDemandHeatmap } = require('../controllers/forecastController');
-const { adminOnly, protect } = require('../middleware/auth');
+const { z } = require('zod');
+const parkingController = require('../controllers/parkingController');
+const sensorController = require('../controllers/sensorController');
+const { protect, authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { slot, objectId } = require('../validators/schemas');
 
 const router = express.Router();
+const slotParams = z.object({ slotId: objectId });
 
-router.route('/')
-  .post(protect, adminOnly, createSlot)
-  .get(getSlots);
+// Hardware sensors authenticate with an API key, not a user session.
+router.post('/sensor-reading', validate({ body: slot.sensor }), sensorController.updateOccupancy);
 
-router.get('/available', getAvailableSlots);
-router.get('/forecast', getAvailabilityForecast);
-router.get('/demand-heatmap', getDemandHeatmap);
-router.get('/stats', getSlotStats);
-router.put('/pricing', protect, adminOnly, updateLocationPricing);
-router.get('/:id/quote', getSlotQuote);
-
-router.route('/:id')
-  .get(getSlotById)
-  .put(protect, adminOnly, updateSlot)
-  .delete(protect, adminOnly, deleteSlot);
+router.patch('/:slotId', protect, authorize('owner', 'admin'), validate({ params: slotParams, body: slot.update }), parkingController.updateSlot);
+router.delete('/:slotId', protect, authorize('owner', 'admin'), validate({ params: slotParams }), parkingController.deleteSlot);
 
 module.exports = router;
