@@ -2,7 +2,7 @@
 
 ParkBay is a React and Express parking reservation application backed by MongoDB. The API supports verified customer and owner accounts, parking discovery, timed slot holds, Razorpay checkout and server-side signature verification, QR tickets, owner booking operations, admin moderation, notifications, and live availability updates.
 
-## Requirements
+# Requirements
 
 - Node.js 20 or newer
 - MongoDB (local or Atlas)
