@@ -28,7 +28,7 @@ const auth = {
   register: z.object({
     name,
     email,
-    phone,
+    phone: phone.optional(),
     role: z.enum(['customer', 'owner'], { error: 'Choose Customer or Parking Owner.' }),
     password,
     confirmPassword: z.string(),
@@ -46,7 +46,7 @@ const auth = {
 const user = {
   updateProfile: z.object({
     name: name.optional(),
-    phone: phone.optional(),
+    phone: z.union([phone, z.literal('')]).optional(),
     defaultVehicleNumber: z.union([vehicleNumber, z.literal('')]).optional(),
     defaultVehicleType: vehicleType.optional(),
   }).strict(),

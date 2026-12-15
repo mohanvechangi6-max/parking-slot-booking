@@ -39,11 +39,11 @@ const authResponse = (user) => ({ success: true, token: signAuthToken(user), use
 
 const register = async (req, res) => {
   const { name, email, role, password } = req.body;
-  const phone = normalizePhone(req.body.phone);
+  const phone = req.body.phone ? normalizePhone(req.body.phone) : undefined;
 
   const [existing, phoneOwner] = await Promise.all([
     User.findOne({ email }).select('+emailOtpSentAt'),
-    User.findOne({ phone }).select('_id'),
+    phone ? User.findOne({ phone }).select('_id') : Promise.resolve(null),
   ]);
 
   // Registered before but never entered the code (e.g. the email did not arrive):

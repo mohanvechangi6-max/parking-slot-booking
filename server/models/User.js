@@ -27,9 +27,8 @@ const userSchema = new mongoose.Schema(
     },
     phone: {
       type: String,
-      required: [true, 'Phone number is required.'],
-      unique: true,
       trim: true,
+      default: undefined,
       match: [/^\+?\d{7,15}$/, 'Enter a valid phone number with 7 to 15 digits.'],
     },
     password: {
@@ -62,6 +61,15 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ createdAt: -1 });
+userSchema.index(
+  { phone: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      phone: { $type: 'string' },
+    },
+  },
+);
 
 userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) return;

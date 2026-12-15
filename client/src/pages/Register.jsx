@@ -10,8 +10,10 @@ const validate = (form) => {
   if (form.name.trim().length < 2) errors.name = 'Enter your full name.';
   else if (!/^[\p{L}\p{M}' .-]+$/u.test(form.name.trim())) errors.name = 'Use letters, spaces, apostrophes, dots or hyphens only.';
   if (!emailPattern.test(form.email.trim())) errors.email = 'Enter a valid email address.';
-  const digits = form.phone.replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15 || !/^\+?[\d\s\-()]+$/.test(form.phone.trim())) errors.phone = 'Enter a valid phone number with 7 to 15 digits.';
+  if (form.phone.trim()) {
+    const digits = form.phone.replace(/\D/g, '');
+    if (digits.length < 7 || digits.length > 15 || !/^\+?[\d\s\-()]+$/.test(form.phone.trim())) errors.phone = 'Enter a valid phone number with 7 to 15 digits.';
+  }
   if (!['customer', 'owner'].includes(form.role)) errors.role = 'Choose an account type.';
   if (form.password.length < 8) errors.password = 'Use at least 8 characters.';
   else if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) errors.password = 'Include at least one letter and one number.';
@@ -95,7 +97,7 @@ function Register() {
               {fieldError('email')}
             </label>
             <label>Phone number
-              <input name="phone" type="tel" inputMode="tel" value={form.phone} onChange={handleChange} autoComplete="tel" placeholder="+91 98765 43210" required {...aria('phone')} />
+              <input name="phone" type="tel" inputMode="tel" value={form.phone} onChange={handleChange} autoComplete="tel" placeholder="+91 98765 43210" {...aria('phone')} />
               {fieldError('phone')}
             </label>
             <label>Select role

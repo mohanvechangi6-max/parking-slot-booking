@@ -6,7 +6,15 @@ const connectDatabase = async (uri = env.mongoUri) => {
     throw new Error('MONGO_URI must be configured.');
   }
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
-  // Build declared indexes (unique email/phone, geo index, slot-number uniqueness, ...).
+
+  // Older records may contain phone: null. Remove them before rebuilding the
+  // partial unique index so MongoDB does not treat null as a duplicate phone.
+  await mongoose.connection.collection('users').updateMany(
+    { $or: [{ phone: null }, { phone: '' }] },
+    { $unset: { phone: 1 } },
+  );
+
+  // Build declared indexes (unique email, partial unique phone, geo index, slot-number uniqueness, ...).
   await Promise.all(Object.values(mongoose.models).map((model) => model.syncIndexes()));
   return mongoose.connection;
 };

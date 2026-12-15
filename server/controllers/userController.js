@@ -7,12 +7,20 @@ const { savePhoto, deletePhoto } = require('../services/storageService');
 
 const updateProfile = async (req, res) => {
   const updates = { ...req.body };
+  const unset = {};
   if (updates.phone !== undefined) {
     updates.phone = normalizePhone(updates.phone);
+    if (!updates.phone) {
+      delete updates.phone;
+      unset.phone = 1;
+    } else {
     const taken = await User.exists({ phone: updates.phone, _id: { $ne: req.user._id } });
     if (taken) throw new AppError(409, 'Another account already uses this phone number.', 'DUPLICATE_PHONE', { field: 'phone' });
+    }
   }
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: updates }, { returnDocument: 'after', runValidators: true });
+  const update = { $set: updates };
+  if (Object.keys(unset).length) update.$unset = unset;
+  const user = await User.findByIdAndUpdate(req.user._id, update, { returnDocument: 'after', runValidators: true });
   res.json({ success: true, user: user.toSafeJSON(), message: 'Profile updated.' });
 };
 

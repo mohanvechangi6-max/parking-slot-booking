@@ -127,7 +127,7 @@ function OwnerProfile({ user, setUser, flash, fail }) {
         <input className="mt-1 w-full rounded border p-2" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} maxLength={80} />
       </label>
       <label className="mb-3 block text-sm">Phone
-        <input className="mt-1 w-full rounded border p-2" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+        <input className="mt-1 w-full rounded border p-2" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
       </label>
       <p className="mb-4 text-sm text-slate-500">Email: {user?.email}</p>
       <button disabled={busy} className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">Save profile</button>
