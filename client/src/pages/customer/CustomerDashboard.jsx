@@ -77,17 +77,24 @@ export default function CustomerDashboard() {
   };
   const reportProblem = (b) => { setComplaintBooking(b._id); navigate('/dashboard/support'); };
 
-  return <main className="mx-auto max-w-6xl px-5 py-10">{dialog}
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase tracking-widest text-blue-800">Customer dashboard</p><h1 className="mt-2 text-3xl font-bold">Hi {user?.name?.split(' ')[0]}</h1></div><Link className="rounded-lg bg-slate-900 px-4 py-3 text-white" to="/parkings">Find parking</Link></header>
-    <nav className="mb-6 flex flex-wrap gap-2" aria-label="Dashboard sections">{SECTIONS.map(([path, label]) => <NavLink key={path} end to={`/dashboard${path ? `/${path}` : ''}`} className={({ isActive }) => `rounded-full px-4 py-2 text-sm ${isActive ? 'bg-slate-900 text-white' : 'bg-white shadow'}`}>{label}</NavLink>)}</nav>
+  return <main className="customer-dashboard mx-auto max-w-6xl px-5 py-10">{dialog}
+    <header className="customer-dashboard-heading mb-8 flex flex-wrap items-end justify-between gap-5">
+      <div>
+        <p className="customer-dashboard-kicker">CUSTOMER DASHBOARD</p>
+        <h1>Hi, <span>{user?.name?.split(' ')[0]}</span></h1>
+        <p className="customer-dashboard-lede">Your bookings, parking activity, payments and support — all in one place.</p>
+      </div>
+      <Link className="customer-dashboard-find" to="/parkings">Find parking <b aria-hidden="true">↗</b></Link>
+    </header>
+    <nav className="mb-6 flex flex-wrap gap-2" aria-label="Dashboard sections">{SECTIONS.map(([path, label]) => <NavLink key={path} end to={`/dashboard${path ? `/${path}` : ''}`} className={({ isActive }) => `customer-section-tab customer-section-tab-${path || 'bookings'} rounded-full px-4 py-2 text-sm${isActive ? ' is-active' : ''}`}>{label}</NavLink>)}</nav>
     {notice && <p className="mb-4 rounded bg-green-50 p-3 text-green-800" role="status">{notice}</p>}{error && <p className="mb-4 rounded bg-red-50 p-3 text-red-800" role="alert">{error}</p>}
 
     {loading ? <Spinner label="Loading your dashboard…" /> : section === 'payments' ? <Payments payments={payments} onError={setError} />
       : section === 'support' ? <SupportCenter bookings={bookings} presetBookingId={complaintBooking} onPresetUsed={() => setComplaintBooking('')} />
       : section === 'profile' ? <Profile user={user} onSaved={(next) => { setUser(next); setNotice('Profile updated.'); }} onPasswordChanged={(token) => { replaceToken(token); setNotice('Password changed.'); }} onError={setError} />
       : <>
-        <div className="mb-5 flex flex-wrap gap-2" role="tablist">{TABS.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`rounded-lg border px-4 py-2 text-sm ${tab === key ? 'border-blue-800 bg-blue-800 text-white' : 'bg-white'}`}>{label} <span className="ml-1 opacity-70">{grouped[key].length}</span></button>)}</div>
-        {grouped[tab].length === 0 ? <section className="rounded-2xl bg-white p-8 shadow"><h2 className="text-xl font-semibold">{tab === 'upcoming' ? 'No upcoming reservations' : tab === 'active' ? 'No vehicle parked right now' : tab === 'completed' ? 'No completed bookings yet' : 'No cancelled bookings'}</h2>{tab === 'upcoming' && <><p className="mt-2 text-slate-600">Search parking near you to make a reservation.</p><Link className="mt-4 inline-block text-blue-800 underline" to="/parkings">Browse parking</Link></>}</section>
+        <div className="mb-5 flex flex-wrap gap-2" role="tablist">{TABS.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={`customer-booking-filter customer-booking-filter-${key} rounded-lg border px-4 py-2 text-sm${tab === key ? ' is-active' : ''}`}>{label} <span className="ml-1 opacity-70">{grouped[key].length}</span></button>)}</div>
+        {grouped[tab].length === 0 ? <section className="customer-empty-panel rounded-2xl p-8 shadow"><h2 className="text-xl font-semibold">{tab === 'upcoming' ? 'No upcoming reservations' : tab === 'active' ? 'No vehicle parked right now' : tab === 'completed' ? 'No completed bookings yet' : 'No cancelled bookings'}</h2>{tab === 'upcoming' && <><p className="mt-2 text-slate-600">Search parking near you to make a reservation.</p><Link className="mt-4 inline-block text-blue-800 underline" to="/parkings">Browse parking</Link></>}</section>
           : <section className="grid gap-4">{grouped[tab].map((b) => <Ticket key={b._id} booking={b} now={now} highlighted={query.get('booking') === b._id} onCancel={() => cancel(b)} onPay={() => resumePayment(b)} onReport={() => reportProblem(b)} onReviewed={() => { setNotice('Thanks for your review!'); load(); }} onError={setError} />)}</section>}
       </>}
   </main>;
@@ -125,9 +132,9 @@ function Ticket({ booking: b, now, highlighted, onCancel, onPay, onReport, onRev
       {b.cancellationReason && <p className="mt-2 text-sm text-slate-500">Reason: {b.cancellationReason}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         {b.status === 'pending' && !offline && b.paymentStatus !== 'paid' && <button className="rounded bg-blue-800 px-3 py-2 text-sm text-white" onClick={onPay}>Complete payment</button>}
-        {['pending', 'confirmed'].includes(b.status) && <button className="rounded border px-3 py-2 text-sm" onClick={onCancel}>Cancel reservation</button>}
+        {['pending', 'confirmed'].includes(b.status) && <button className="customer-cancel-button rounded px-3 py-2 text-sm" onClick={onCancel}>Cancel reservation</button>}
         {place && ['pending', 'confirmed', 'active'].includes(b.status) && <a className="rounded border px-3 py-2 text-sm" href={directionsUrl(place[1], place[0])} target="_blank" rel="noreferrer">Directions ↗</a>}
-        {b.payment?._id && ['paid', 'refund_pending', 'refunded'].includes(b.payment.status) && <button className="rounded border px-3 py-2 text-sm" onClick={() => paymentService.openReceipt(b.payment._id).catch((e) => onError(getErrorMessage(e)))}>Receipt</button>}
+        {b.payment?._id && ['paid', 'refund_pending', 'refunded'].includes(b.payment.status) && <button type="button" className="rounded border px-3 py-2 text-sm" onClick={() => paymentService.openReceipt(b.payment._id).catch((e) => onError(getErrorMessage(e)))}>Receipt</button>}
         <button className="rounded border px-3 py-2 text-sm" onClick={onReport}>Report a problem</button>
       </div>
       {b.status === 'completed' && !b.reviewed && <Review booking={b} onDone={onReviewed} onError={onError} />}
@@ -144,14 +151,60 @@ function Review({ booking, onDone, onError }) {
 
 function Payments({ payments, onError }) {
   if (!payments.length) return <p className="rounded-xl bg-white p-5 text-slate-600">No payments recorded yet.</p>;
-  return <div className="overflow-x-auto rounded-xl bg-white shadow"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr><th className="p-3">Receipt</th><th className="p-3">Booking</th><th className="p-3">Parking</th><th className="p-3">Method</th><th className="p-3">Amount</th><th className="p-3">Status</th><th className="p-3">Refund</th><th className="p-3" /></tr></thead><tbody>{payments.map((p) => <tr className="border-t" key={p._id}><td className="p-3">{p.receiptNumber}</td><td className="p-3 font-mono text-xs">{p.booking?.bookingCode}</td><td className="p-3">{p.parking?.name}</td><td className="p-3">{p.provider === 'offline' ? `At parking${p.method && p.method !== 'pay_at_parking' ? ` · ${p.method.toUpperCase()}` : ''}` : `Online${p.method ? ` · ${p.method}` : ''}`}</td><td className="p-3">{formatMoney(p.amount)}</td><td className="p-3">{statusLabel(p.status)}</td><td className="p-3">{p.refund?.amount ? `${formatMoney(p.refund.amount)} · ${p.refund.status}` : '—'}</td><td className="p-3">{['paid', 'refund_pending', 'refunded'].includes(p.status) && <button className="text-blue-800 underline" onClick={() => paymentService.openReceipt(p._id).catch((e) => onError(getErrorMessage(e)))}>Open receipt</button>}</td></tr>)}</tbody></table></div>;
+  return <div className="overflow-x-auto rounded-xl bg-white shadow"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr><th className="p-3">Receipt</th><th className="p-3">Booking</th><th className="p-3">Parking</th><th className="p-3">Method</th><th className="p-3">Amount</th><th className="p-3">Status</th><th className="p-3">Refund</th><th className="p-3" /></tr></thead><tbody>{payments.map((p) => <tr className="border-t" key={p._id}><td className="p-3">{p.receiptNumber}</td><td className="p-3 font-mono text-xs">{p.booking?.bookingCode}</td><td className="p-3">{p.parking?.name}</td><td className="p-3">{p.provider === 'offline' ? `At parking${p.method && p.method !== 'pay_at_parking' ? ` · ${p.method.toUpperCase()}` : ''}` : `Online${p.method ? ` · ${p.method}` : ''}`}</td><td className="p-3">{formatMoney(p.amount)}</td><td className="p-3">{statusLabel(p.status)}</td><td className="p-3">{p.refund?.amount ? `${formatMoney(p.refund.amount)} · ${p.refund.status}` : '—'}</td><td className="p-3">{['paid', 'refund_pending', 'refunded'].includes(p.status) && <button type="button" className="text-blue-800 underline" onClick={() => paymentService.openReceipt(p._id).catch((e) => onError(getErrorMessage(e)))}>Open receipt</button>}</td></tr>)}</tbody></table></div>;
 }
 
 function Profile({ user, onSaved, onPasswordChanged, onError }) {
   const [name, setName] = useState(user?.name || ''); const [phone, setPhone] = useState(user?.phone || '');
   const [vehicleNumber, setVehicleNumber] = useState(user?.defaultVehicleNumber || ''); const [vehicleType, setVehicleType] = useState(user?.defaultVehicleType || 'Car');
   const [currentPassword, setCurrentPassword] = useState(''); const [newPassword, setNewPassword] = useState(''); const [confirmPassword, setConfirmPassword] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
   const save = async (e) => { e.preventDefault(); try { const r = await authService.updateProfile({ name: name.trim(), phone: phone.trim(), defaultVehicleNumber: vehicleNumber.trim(), defaultVehicleType: vehicleType }); onSaved(r.user); } catch (e2) { onError(getErrorMessage(e2)); } };
   const change = async (e) => { e.preventDefault(); if (newPassword !== confirmPassword) { onError('New passwords do not match.'); return; } try { const r = await authService.changePassword({ currentPassword, newPassword, confirmPassword }); onPasswordChanged(r.token); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); } catch (e2) { onError(getErrorMessage(e2)); } };
-  return <section className="grid gap-5 md:grid-cols-2"><form onSubmit={save} className="rounded-2xl bg-white p-5 shadow"><h2 className="mb-4 text-xl font-bold">Profile</h2><label className="mb-3 block text-sm">Full name<input className="mt-1 w-full rounded border p-2" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} /></label><label className="mb-3 block text-sm">Phone<input className="mt-1 w-full rounded border p-2" value={phone} onChange={(e) => setPhone(e.target.value)} /></label><div className="grid grid-cols-2 gap-3"><label className="mb-3 block text-sm">Default vehicle number<input className="mt-1 w-full rounded border p-2 uppercase" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} maxLength={20} /></label><label className="mb-3 block text-sm">Vehicle type<select className="mt-1 w-full rounded border p-2" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>{['Car', 'Bike', 'SUV', 'EV'].map((v) => <option key={v}>{v}</option>)}</select></label></div><p className="mb-3 text-sm text-slate-500">Email: {user?.email}</p><button className="rounded bg-slate-900 px-4 py-2 text-white">Save profile</button></form><form onSubmit={change} className="rounded-2xl bg-white p-5 shadow"><h2 className="mb-4 text-xl font-bold">Change password</h2>{[['Current password', currentPassword, setCurrentPassword], ['New password', newPassword, setNewPassword], ['Confirm new password', confirmPassword, setConfirmPassword]].map(([label, value, set]) => <label key={label} className="mb-3 block text-sm">{label}<input className="mt-1 w-full rounded border p-2" type="password" value={value} onChange={(e) => set(e.target.value)} required minLength={8} /></label>)}<button className="rounded bg-slate-900 px-4 py-2 text-white">Update password</button></form></section>;
+  const uploadPhoto = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { onError('Choose a JPG, PNG, or WebP image.'); return; }
+    if (file.size > 5 * 1024 * 1024) { onError('Profile photos must be 5 MB or smaller.'); return; }
+    setPhotoBusy(true);
+    try { const response = await authService.uploadProfilePhoto(file); onSaved(response.user); } catch (error) { onError(getErrorMessage(error)); } finally { setPhotoBusy(false); }
+  };
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    try { const response = await authService.removeProfilePhoto(); onSaved(response.user); } catch (error) { onError(getErrorMessage(error)); } finally { setPhotoBusy(false); }
+  };
+  return <section className="grid gap-5 md:grid-cols-2">
+    <div className="grid content-start gap-5">
+      <div className="rounded-2xl bg-white p-5 shadow">
+        <h2 className="mb-4 text-xl font-bold">Profile photo</h2>
+        <div className="mb-4 flex items-center gap-4">
+          <div className="profile-photo-picker">
+            {user?.avatar?.url
+              ? <img src={user.avatar.url} alt={`${user.name}'s profile`} className="h-20 w-20 rounded-full border object-cover" />
+              : <div className="grid h-20 w-20 place-items-center rounded-full bg-blue-100 text-2xl font-bold text-blue-900" aria-label="Profile photo placeholder">{user?.name?.[0]?.toUpperCase() || 'P'}</div>}
+            <label className="profile-photo-camera" title="Choose profile photo" aria-label="Choose profile photo">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.2 5.5 9.7 3h4.6l1.5 2.5H19a2 2 0 0 1 2 2v9.2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2h3.2Z" /><circle cx="12" cy="12.5" r="3.2" /></svg>
+              <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={uploadPhoto} />
+            </label>
+          </div>
+          <div><p className="font-semibold">{user?.name}</p><p className="text-sm text-slate-500">JPG, PNG, or WebP · up to 5 MB</p></div>
+        </div>
+        {user?.avatar?.url && <button type="button" disabled={photoBusy} onClick={removePhoto} className="mt-4 rounded-lg border px-3 py-2 text-sm text-rose-700 disabled:opacity-50">Remove photo</button>}
+      </div>
+      <form onSubmit={save} className="rounded-2xl bg-white p-5 shadow">
+        <h2 className="mb-4 text-xl font-bold">Profile details</h2>
+        <label className="mb-3 block text-sm">Full name<input className="mt-1 w-full rounded border p-2" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} /></label>
+        <label className="mb-3 block text-sm">Phone<input className="mt-1 w-full rounded border p-2" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+        <div className="grid grid-cols-2 gap-3"><label className="mb-3 block text-sm">Default vehicle number<input className="mt-1 w-full rounded border p-2 uppercase" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} maxLength={20} /></label><label className="mb-3 block text-sm">Vehicle type<select className="mt-1 w-full rounded border p-2" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>{['Car', 'Bike', 'SUV', 'EV'].map((v) => <option key={v}>{v}</option>)}</select></label></div>
+        <p className="mb-3 text-sm text-slate-500">Email: {user?.email}</p>
+        <button className="rounded bg-slate-900 px-4 py-2 text-white">Save profile</button>
+      </form>
+    </div>
+    <form id="password" onSubmit={change} className="h-fit rounded-2xl bg-white p-5 shadow scroll-mt-28">
+      <h2 className="mb-4 text-xl font-bold">Change password</h2>
+      {[['Current password', currentPassword, setCurrentPassword], ['New password', newPassword, setNewPassword], ['Confirm new password', confirmPassword, setConfirmPassword]].map(([label, value, set]) => <label key={label} className="mb-3 block text-sm">{label}<input className="mt-1 w-full rounded border p-2" type="password" value={value} onChange={(e) => set(e.target.value)} required minLength={8} /></label>)}
+      <button className="rounded bg-slate-900 px-4 py-2 text-white">Update password</button>
+    </form>
+  </section>;
 }

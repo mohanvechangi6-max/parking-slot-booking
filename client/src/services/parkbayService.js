@@ -54,9 +54,15 @@ export const paymentService = {
     const popup = window.open('', '_blank');
     try {
       const response = await api.get(`/payments/${paymentId}/receipt`, { responseType: 'text' });
+      if (popup && !popup.closed) {
+        popup.document.open();
+        popup.document.write(response.data);
+        popup.document.close();
+        popup.focus();
+        return;
+      }
       const url = URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
-      if (popup) popup.location.href = url;
-      else window.location.href = url;
+      window.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error) {
       popup?.close();
@@ -69,6 +75,7 @@ export const ownerService = {
   bookings: (params) => data(api.get('/owner/bookings', { params })),
   approve: (id) => data(api.post(`/owner/bookings/${id}/approve`)),
   reject: (id, reason) => data(api.post(`/owner/bookings/${id}/reject`, { reason })),
+  removeTerminal: (id) => data(api.delete(`/owner/bookings/${id}`)),
   checkIn: (id) => data(api.post(`/owner/bookings/${id}/check-in`)),
   checkOut: (id) => data(api.post(`/owner/bookings/${id}/check-out`)),
   due: (id) => data(api.get(`/owner/bookings/${id}/due`)),

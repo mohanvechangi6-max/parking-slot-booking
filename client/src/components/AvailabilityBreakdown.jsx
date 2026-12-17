@@ -1,9 +1,9 @@
 // Total / Available / Occupied / Reserved / Maintenance, e.g. 50 = 20 + 25 + 5 + 0.
 const ITEMS = [
-  { key: 'availableNow', label: 'Available', dot: 'bg-emerald-500', text: 'text-emerald-800' },
-  { key: 'occupiedNow', label: 'Occupied', dot: 'bg-rose-500', text: 'text-rose-800' },
-  { key: 'reservedNow', label: 'Reserved', dot: 'bg-amber-500', text: 'text-amber-800' },
-  { key: 'maintenanceSlots', label: 'Maintenance', dot: 'bg-slate-400', text: 'text-slate-600' },
+  { key: 'availableNow', label: 'Available', dot: 'bg-emerald-500', text: 'text-emerald-800', card: 'border-emerald-200 bg-emerald-50' },
+  { key: 'occupiedNow', label: 'Occupied', dot: 'bg-rose-500', text: 'text-rose-800', card: 'border-rose-200 bg-rose-50' },
+  { key: 'reservedNow', label: 'Reserved', dot: 'bg-amber-500', text: 'text-amber-800', card: 'border-amber-200 bg-amber-50' },
+  { key: 'maintenanceSlots', label: 'Maintenance', dot: 'bg-slate-400', text: 'text-slate-600', card: 'border-slate-200 bg-slate-50' },
 ];
 
 export default function AvailabilityBreakdown({ availability, compact = false, live = false }) {
@@ -14,12 +14,12 @@ export default function AvailabilityBreakdown({ availability, compact = false, l
   return (
     <div aria-live="polite">
       <div className={`grid gap-2 ${compact ? 'grid-cols-5' : 'grid-cols-2 sm:grid-cols-5'}`}>
-        <div className={`rounded-lg bg-slate-900 text-white ${compact ? 'p-2' : 'p-3'}`}>
+        <div className={`rounded-lg border border-indigo-900 bg-indigo-950 text-white ${compact ? 'p-2' : 'p-3'}`}>
           <p className="text-xs uppercase tracking-wide opacity-80">Total</p>
           <strong className={compact ? 'text-lg' : 'text-2xl'}>{total}</strong>
         </div>
         {ITEMS.map((item) => (
-          <div key={item.key} className={`rounded-lg border bg-white ${compact ? 'p-2' : 'p-3'}`}>
+          <div key={item.key} className={`rounded-lg border ${item.card} ${compact ? 'p-2' : 'p-3'}`}>
             <p className={`flex items-center gap-1.5 text-xs uppercase tracking-wide ${item.text}`}>
               <i className={`inline-block h-2 w-2 rounded-full ${item.dot}`} aria-hidden="true" />{item.label}
             </p>

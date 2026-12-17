@@ -24,6 +24,11 @@ Set these Render environment variables:
 - `CLIENT_URL`: the deployed frontend URL, such as `https://your-app.vercel.app`
 - `SENSOR_API_KEY`: optional long random secret, required only when connecting occupancy hardware
 
+Alternatively, add the repository to Render as a **Blueprint**. The root
+[`render.yaml`](./render.yaml) declares the backend service and its build/start
+settings. Render will ask for `MONGO_URI` and `CLIENT_URL`; `JWT_SECRET` is
+generated automatically.
+
 After deployment, verify:
 
 ```text

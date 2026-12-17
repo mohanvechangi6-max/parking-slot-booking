@@ -58,6 +58,15 @@ const reject = async (req, res) => {
   res.json({ success: true, booking: serialize(booking, req.user), message: 'Booking cancelled and refund initiated.' });
 };
 
+const removeTerminalBooking = async (req, res) => {
+  const booking = await loadManagedBooking(req.params.id, req.user);
+  if (!['completed', 'cancelled', 'expired'].includes(booking.status)) {
+    throw new AppError(400, 'Only completed, cancelled, or expired bookings can be deleted.');
+  }
+  await Booking.deleteOne({ _id: booking._id });
+  res.json({ success: true, message: 'Booking deleted.' });
+};
+
 const checkIn = async (req, res) => {
   const booking = await loadManagedBooking(req.params.id, req.user);
   const updated = await bookingService.checkIn(booking, req.user);
@@ -95,4 +104,4 @@ const analytics = async (req, res) => {
   res.json({ success: true, analytics: await buildAnalytics({ ownerId: req.user._id, days: req.validatedQuery.days }) });
 };
 
-module.exports = { listBookings, approve, reject, checkIn, checkOut, due, collectPayment, scan, analytics };
+module.exports = { listBookings, approve, reject, removeTerminalBooking, checkIn, checkOut, due, collectPayment, scan, analytics };

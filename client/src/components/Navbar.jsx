@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { homePathFor, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import NotificationBell from './NotificationBell';
 
 function Navbar() {
@@ -8,9 +8,32 @@ function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
   const isHome = location.pathname === '/';
-  const isAuthPage = ['/login', '/verify-email', '/reset-password', '/forgot-password'].includes(location.pathname);
+  const isAuthPage = ['/login', '/register', '/create-account', '/verify-email', '/reset-password', '/forgot-password'].includes(location.pathname);
   const isOwnerPage = location.pathname.startsWith('/owner');
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setProfileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+    const closeFromOutside = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) setProfileMenuOpen(false);
+    };
+    const closeFromEscape = (event) => {
+      if (event.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeFromOutside);
+    document.addEventListener('keydown', closeFromEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeFromOutside);
+      document.removeEventListener('keydown', closeFromEscape);
+    };
+  }, [profileMenuOpen]);
 
   if (location.pathname === '/parkings') return null;
 
@@ -56,14 +79,52 @@ function Navbar() {
         <div id="pb-nav-links" className={`${isHome ? 'home-nav-links' : isAuthPage ? 'login-nav-links' : 'pb-nav-links'} ${menuOpen ? 'is-open' : ''}`}>
           {!isOwnerPage && <NavLink className={linkClass} to="/" onClick={close}>Home</NavLink>}
           {!isOwnerPage && <NavLink className={linkClass} to="/parkings" onClick={close}>Slots</NavLink>}
+          {user?.role === 'customer' && <NavLink className={linkClass} to="/dashboard" onClick={close}>Customer dashboard</NavLink>}
           {user?.role === 'owner' && <NavLink className={linkClass} to="/owner" onClick={close}>Owner dashboard</NavLink>}
-          {user?.role === 'owner' && <NavLink className={linkClass} to="/owner/profile" onClick={close}>Profile</NavLink>}
           {user?.role === 'admin' && <NavLink className={linkClass} to="/admin" onClick={close}>Admin</NavLink>}
           {user ? (
             <>
               <NotificationBell dark={isHome || isAuthPage} />
-              <Link className="pb-nav-user" to={homePathFor(user)} onClick={close} title={user.email}>{user.name.split(' ')[0]}</Link>
-              <button type="button" onClick={handleLogout} className="navbar-logout-button">Log out</button>
+              <div className="profile-menu" ref={profileMenuRef}>
+                <button
+                  type="button"
+                  className="profile-menu-button"
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setProfileMenuOpen((open) => !open)}
+                  title={user.email}
+                >
+                  {user.avatar?.url
+                    ? <img src={user.avatar.url} alt="" />
+                    : <span>{user.name?.[0]?.toUpperCase() || 'U'}</span>}
+                  <b>{user.name?.split(' ')[0]}</b>
+                </button>
+                {profileMenuOpen && (
+                  <div className="profile-menu-popover" role="menu">
+                    <div className="profile-menu-identity">
+                      <strong>{user.name}</strong>
+                      <small>{user.email}</small>
+                    </div>
+                    <Link
+                      role="menuitem"
+                      to={user.role === 'customer' ? '/dashboard/profile' : user.role === 'owner' ? '/owner/profile' : '/admin'}
+                      onClick={() => setProfileMenuOpen(false)}
+                    >
+                      Profile &amp; settings
+                    </Link>
+                    {(user.role === 'customer' || user.role === 'owner') && (
+                      <Link
+                        role="menuitem"
+                        to={user.role === 'customer' ? '/dashboard/profile#password' : '/owner/profile'}
+                        onClick={() => setProfileMenuOpen(false)}
+                      >
+                        Change password
+                      </Link>
+                    )}
+                    <button type="button" role="menuitem" onClick={handleLogout}>Log out</button>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <>

@@ -133,7 +133,7 @@ export function useConfirm() {
           <button
             type="button"
             ref={confirmButton}
-            className={`pb-btn ${state.tone === 'danger' ? 'pb-btn-danger' : 'pb-btn-primary'}`}
+            className={`pb-btn ${state.tone === 'danger' ? 'pb-btn-danger' : state.tone === 'success' ? 'pb-btn-success' : 'pb-btn-primary'}`}
             disabled={reasonMissing}
             onClick={() => close(true)}
           >

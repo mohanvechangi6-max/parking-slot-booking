@@ -19,6 +19,13 @@ const renderRevealWords = (text, className, startDelay, step) => Array.from(text
   </span>
 ));
 
+const parkingFallbackPhotos = [
+  'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1590674899484-d5640e854abe?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1489824904134-891ab64532f1?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=900&q=85',
+];
+
 function Parkings() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -213,6 +220,9 @@ function Parkings() {
 
   return (
     <main className="slots-page">
+      <video className="slots-page-video" autoPlay muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1}>
+          <source src="https://cdn.dribbble.com/userupload/14066889/file/original-126962a2d4c696887c1abb28b417ce2a.mp4" type="video/mp4" />
+      </video>
       <section className="slots-cover">
         <div className="slots-cover-image" aria-hidden="true" />
         <div className="slots-cover-shade" />
@@ -364,7 +374,25 @@ function Parkings() {
           <h2>{params.get('start') ? 'Available for your time' : 'Parking near you'}</h2>
           <LiveDot connected={connected} label={connected ? 'Live availability' : 'Reconnecting…'} />
         </div>
-        <ParkingMap parkings={parkings} userLocation={here} center={geo.tracking && geo.location ? geo.location : undefined} height={380} />
+        <div className="parking-results-summary" aria-label="Parking search summary">
+          <div>
+            <span>Locations found</span>
+            <strong>{result.total}</strong>
+          </div>
+          <div>
+            <span>Available now</span>
+            <strong>{parkings.reduce((total, parking) => total + (parking.availability?.availableNow || 0), 0)}</strong>
+          </div>
+          <div>
+            <span>Best hourly price</span>
+            <strong>{parkings.length ? formatMoney(Math.min(...parkings.map((parking) => Number(parking.hourlyPrice || 0)))) : '—'}</strong>
+          </div>
+          <div>
+            <span>Search radius</span>
+            <strong>{userLocation ? `${radiusKm} km` : 'Area'}</strong>
+          </div>
+        </div>
+        <ParkingMap parkings={parkings} userLocation={here} center={geo.tracking && geo.location ? geo.location : undefined} height="clamp(280px, 40vh, 440px)" />
 
         {loading ? <Spinner label="Finding parking…" /> : error && !parkings.length ? (
           <Alert>{error}</Alert>
@@ -376,17 +404,18 @@ function Parkings() {
           />
         ) : (
           <div className="slot-grid">
-            {parkings.map((parking) => {
+            {parkings.map((parking, index) => {
               const available = parking.availability.availableForWindow ?? parking.availability.availableNow;
               const full = available === 0;
               const liveKm = geo.tracking ? distanceKm(geo.location, { lat: parking.latitude, lng: parking.longitude }) : null;
               const distanceText = liveKm != null ? formatDistance(liveKm) : parking.distanceKm != null ? `${parking.distanceKm} km` : '';
               return (
-                <article className="slot-card pb-parking-card" key={parking._id}>
+                <div className="pb-parking-result" key={parking._id}>
+                <article className="slot-card pb-parking-card">
                   <div className="pb-card-photo">
                     {parking.photos[0]
                       ? <img src={parking.photos[0].url} alt={`${parking.name} parking`} loading="lazy" />
-                      : <span className="slot-visual-mark" aria-hidden="true">P</span>}
+                      : <img src={parkingFallbackPhotos[index % parkingFallbackPhotos.length]} alt={`${parking.name} parking area`} loading="lazy" />}
                     <span className={`pb-avail ${full ? 'is-full' : ''}`} aria-live="polite">
                       <i aria-hidden="true" />{full ? 'Full' : `${available} free`}{params.get('start') ? ' for your time' : ' now'}
                     </span>
@@ -416,10 +445,24 @@ function Parkings() {
                   <a className="slot-link" href={directionsUrl(parking.latitude, parking.longitude, geo.tracking ? geo.location : null)} target="_blank" rel="noreferrer">Directions <span>↗</span></a>
                   <Link className="slot-link" to={`/parkings/${parking._id}${windowQuery}`}>{full ? 'See other times' : 'View & book'} <span>{'->'}</span></Link>
                 </article>
+                <footer className="pb-parking-card-footer" aria-label={`${parking.name} additional details`}>
+                  <strong className="pb-parking-card-footer-title">About this location</strong>
+                  <div className="pb-parking-card-footer-meta"><strong>{parkingTypeLabel(parking.parkingType)} parking</strong><span>{parking.vehicleTypes?.length ? parking.vehicleTypes.join(', ') : 'Vehicle details unavailable'}</span></div>
+                  {parking.description && <p>{parking.description}</p>}
+                  {parking.amenities?.length > 0 && <p><strong>Facilities:</strong> {parking.amenities.join(' · ')}</p>}
+                </footer>
+                </div>
               );
             })}
           </div>
         )}
+        <footer className="parking-results-footer">
+          <div>
+            <strong>ParkBay live parking</strong>
+            <p>Compare availability, hourly prices, and facilities, then open a location to check its slots and book.</p>
+          </div>
+          <a href="#search-availability">Update your search <span aria-hidden="true">→</span></a>
+        </footer>
         <Pagination page={page} pages={result.pages} onChange={(next) => { setParams({ ...Object.fromEntries(params.entries()), page: String(next) }); window.scrollTo({ top: document.getElementById('results').offsetTop - 80, behavior: 'smooth' }); }} />
       </section>
     </main>

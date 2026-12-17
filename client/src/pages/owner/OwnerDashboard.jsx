@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { QRCodeCanvas } from 'qrcode.react';
+import { createWorker } from 'tesseract.js';
 import { ownerService, parkingService } from '../../services/parkbayService';
 import { getErrorMessage } from '../../services/api';
 import { formatMoney, statusLabel } from '../../utils/format';
@@ -19,11 +21,15 @@ const SECTIONS = [['', 'Overview'], ['bookings', 'Bookings'], ['gate', 'Entry / 
 const fmt = (v) => (v ? new Date(v).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 export default function OwnerDashboard() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, replaceToken } = useAuth();
   const { pathname } = useLocation();
   const [section, sub] = pathname.replace(/^\/owner\/?/, '').split('/');
   const [parkings, setParkings] = useState([]); const [bookings, setBookings] = useState([]); const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
+  const [seenBookingIds, setSeenBookingIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('parkbay-owner-seen-bookings') || '[]'); }
+    catch { return []; }
+  });
   const load = useCallback(async () => {
     try {
       const [p, b, a] = await Promise.all([parkingService.mine(), ownerService.bookings({ limit: 100 }), ownerService.analytics(30)]);
@@ -32,28 +38,44 @@ export default function OwnerDashboard() {
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { socket.on('booking:updated', load); return () => socket.off('booking:updated', load); }, [load]);
+  useEffect(() => {
+    if (section !== 'bookings' || loading) return;
+    const ids = bookings.map((booking) => booking._id);
+    setSeenBookingIds((current) => {
+      const next = [...new Set([...current, ...ids])];
+      localStorage.setItem('parkbay-owner-seen-bookings', JSON.stringify(next));
+      return next;
+    });
+  }, [section, loading]);
   const liveParkings = useLiveParkings(parkings);
   const flash = useCallback((message) => { setNotice(message); setError(''); }, []);
   const fail = useCallback((e) => { setError(typeof e === 'string' ? e : getErrorMessage(e)); setNotice(''); }, []);
+  const unseenBookingCount = bookings.filter((booking) => !seenBookingIds.includes(booking._id)).length;
 
-  return <main className="mx-auto max-w-6xl px-5 py-10">
-    <header className="mb-6"><p className="text-sm uppercase tracking-widest text-blue-800">Parking owner</p><h1 className="mt-2 text-3xl font-bold">Owner dashboard</h1></header>
-    <nav className="mb-6 flex flex-wrap gap-2" aria-label="Owner sections">{SECTIONS.map(([path, label]) => <NavLink key={path} end to={`/owner${path ? `/${path}` : ''}`} className={({ isActive }) => `rounded-full px-4 py-2 text-sm ${isActive ? 'bg-slate-900 text-white' : 'bg-white shadow'}`}>{label}{path === 'bookings' && bookings.some((b) => b.approvalStatus === 'awaiting' && b.status === 'pending') ? ' •' : ''}</NavLink>)}</nav>
+  return <main className="owner-dashboard-page mx-auto w-full px-6 py-12">
+    <header className="mb-8 owner-dashboard-heading">
+      <p className="text-base uppercase tracking-widest text-blue-800">Parking owner</p>
+      <h1 className="owner-dashboard-title mt-2 text-5xl font-bold sm:text-6xl">Owner dashboard</h1>
+    </header>
+    <nav className="mb-8 flex flex-wrap gap-3" aria-label="Owner sections">{SECTIONS.map(([path, label]) => <NavLink key={path} end to={`/owner${path ? `/${path}` : ''}`} className={({ isActive }) => `owner-section-tab owner-section-tab-${path || 'overview'} rounded-full px-5 py-2.5 text-base${isActive ? ' is-active' : ''}`}>{label}{path === 'bookings' && unseenBookingCount > 0 && <span className="owner-unseen-count" aria-label={`${unseenBookingCount} new bookings`}>{unseenBookingCount}</span>}</NavLink>)}</nav>
     {!user?.isOwnerVerified && <p className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-900">Your owner account is not verified yet. ParkBay admins verify owners after checking ownership details; verified owners get a badge customers can see. Raise a request under Help if you need to share documents.</p>}
     {error && <p className="mb-4 rounded bg-red-50 p-3 text-red-800" role="alert">{error}</p>}{notice && <p className="mb-4 rounded bg-green-50 p-3 text-green-800" role="status">{notice}</p>}
     {loading ? <Spinner /> : section === 'bookings' ? <Bookings bookings={bookings} parkings={parkings} reload={load} flash={flash} fail={fail} />
       : section === 'gate' ? <Gate reload={load} flash={flash} fail={fail} />
       : section === 'parkings' ? <Locations parkings={liveParkings} openNew={sub === 'new'} reload={load} flash={flash} fail={fail} />
       : section === 'support' ? <SupportCenter bookings={bookings} />
-      : section === 'profile' ? <OwnerProfile user={user} setUser={setUser} flash={flash} fail={fail} />
-      : <Overview analytics={analytics} parkings={liveParkings} />}
+      : section === 'profile' ? <OwnerProfile user={user} setUser={setUser} replaceToken={replaceToken} flash={flash} fail={fail} />
+      : <Overview analytics={analytics} parkings={liveParkings} bookings={bookings} />}
   </main>;
 }
 
-function OwnerProfile({ user, setUser, flash, fail }) {
+function OwnerProfile({ user, setUser, replaceToken, flash, fail }) {
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const saveProfile = async (event) => {
     event.preventDefault();
@@ -110,14 +132,17 @@ function OwnerProfile({ user, setUser, flash, fail }) {
     <div className="rounded-2xl bg-white p-5 shadow">
       <h2 className="mb-4 text-xl font-bold">Profile photo</h2>
       <div className="mb-4 flex items-center gap-4">
-        {user?.avatar?.url
-          ? <img src={user.avatar.url} alt={`${user.name}'s profile`} className="h-20 w-20 rounded-full border object-cover" />
-          : <div className="grid h-20 w-20 place-items-center rounded-full bg-blue-100 text-2xl font-bold text-blue-900" aria-label="Profile photo placeholder">{user?.name?.[0]?.toUpperCase() || 'P'}</div>}
+        <div className="profile-photo-picker">
+          {user?.avatar?.url
+            ? <img src={user.avatar.url} alt={`${user.name}'s profile`} className="h-20 w-20 rounded-full border object-cover" />
+            : <div className="grid h-20 w-20 place-items-center rounded-full bg-blue-100 text-2xl font-bold text-blue-900" aria-label="Profile photo placeholder">{user?.name?.[0]?.toUpperCase() || 'P'}</div>}
+          <label className="profile-photo-camera" title="Choose profile photo" aria-label="Choose profile photo">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.2 5.5 9.7 3h4.6l1.5 2.5H19a2 2 0 0 1 2 2v9.2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2h3.2Z" /><circle cx="12" cy="12.5" r="3.2" /></svg>
+            <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={uploadPhoto} />
+          </label>
+        </div>
         <div><p className="font-semibold">{user?.name}</p><p className="text-sm text-slate-500">This photo is shown with your owner profile.</p></div>
       </div>
-      <label className="block text-sm font-medium">Choose a profile photo
-        <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={uploadPhoto} />
-      </label>
       <p className="mt-2 text-xs text-slate-500">JPG, PNG, or WebP · up to 5 MB</p>
       {user?.avatar?.url && <button type="button" disabled={busy} onClick={removePhoto} className="mt-4 rounded-lg border px-3 py-2 text-sm text-rose-700 disabled:opacity-50">Remove photo</button>}
     </div>
@@ -132,11 +157,52 @@ function OwnerProfile({ user, setUser, flash, fail }) {
       <p className="mb-4 text-sm text-slate-500">Email: {user?.email}</p>
       <button disabled={busy} className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">Save profile</button>
     </form>
+    <form
+      id="password"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (newPassword !== confirmPassword) {
+          fail('New passwords do not match.');
+          return;
+        }
+        setBusy(true);
+        try {
+          const response = await authService.changePassword({ currentPassword, newPassword, confirmPassword });
+          if (response.token) replaceToken(response.token);
+          setCurrentPassword('');
+          setNewPassword('');
+          setConfirmPassword('');
+          flash('Password changed.');
+        } catch (error) {
+          fail(error);
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="h-fit rounded-2xl bg-white p-5 shadow scroll-mt-28"
+    >
+      <h2 className="mb-4 text-xl font-bold">Change password</h2>
+      <label className="mb-3 block text-sm">Current password
+        <input className="mt-1 w-full rounded border p-2" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required minLength={8} />
+      </label>
+      <label className="mb-3 block text-sm">New password
+        <input className="mt-1 w-full rounded border p-2" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required minLength={8} />
+      </label>
+      <label className="mb-3 block text-sm">Confirm new password
+        <input className="mt-1 w-full rounded border p-2" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={8} />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button disabled={busy} className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">Save password</button>
+        <Link className="text-sm font-semibold text-blue-800 underline" to="/forgot-password">Forgot password?</Link>
+      </div>
+    </form>
   </section>;
 }
 
 // ---------------------------------------------------------------- overview
-function Overview({ analytics, parkings }) {
+const dashboardChartColors = ['bg-blue-600', 'bg-violet-600', 'bg-emerald-600', 'bg-amber-500', 'bg-rose-500', 'bg-cyan-600'];
+
+function Overview({ analytics, parkings, bookings }) {
   const totals = useMemo(() => parkings.reduce((acc, p) => {
     const a = p.availability || {};
     ['totalSlots', 'availableNow', 'occupiedNow', 'reservedNow', 'maintenanceSlots'].forEach((k) => { acc[k] = (acc[k] || 0) + (a[k] || 0); });
@@ -144,14 +210,42 @@ function Overview({ analytics, parkings }) {
   }, {}), [parkings]);
   const e = analytics?.earnings;
   const max = Math.max(1, ...(analytics?.series || []).map((d) => d.net));
+  const totalBookings = Object.values(analytics?.bookingsByStatus || {}).reduce((sum, count) => sum + (Number(count) || 0), 0);
+  const currentlyParked = bookings.filter((booking) => booking.status === 'active').length;
+  const recentBookings = [...bookings].sort((a, b) => new Date(b.createdAt || b.startTime) - new Date(a.createdAt || a.startTime)).slice(0, 8);
   return <div className="grid gap-6">
-    <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {[['Today', e?.today], ['Last 7 days', e?.week], ['This month', e?.month]].map(([label, v]) => <div key={label} className="rounded-xl bg-white p-4 shadow"><p className="text-sm text-slate-500">Earnings · {label}</p><strong className="text-2xl">{formatMoney(v?.amount || 0)}</strong><p className="text-xs text-slate-500">{v?.bookings || 0} paid booking(s)</p></div>)}
-      <div className="rounded-xl bg-white p-4 shadow"><p className="text-sm text-slate-500">All-time net revenue</p><strong className="text-2xl">{formatMoney(analytics?.revenue?.net || 0)}</strong><p className="text-xs text-slate-500">Refunded {formatMoney(analytics?.revenue?.refunded || 0)}</p></div>
+    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {[['Today\'s Earnings', e?.today, 'bg-violet-50 border-violet-200'], ['Weekly Earnings', e?.week, 'bg-blue-50 border-blue-200'], ['Monthly Earnings', e?.month, 'bg-cyan-50 border-cyan-200']].map(([label, v, tone]) => <div key={label} className={`rounded-xl border p-5 shadow-sm ${tone}`}><p className="text-base text-slate-600">{label}</p><strong className="text-3xl text-slate-950">{formatMoney(v?.amount || 0)}</strong><p className="text-sm text-slate-600">{v?.bookings || 0} paid booking(s)</p></div>)}
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm"><p className="text-base text-slate-600">Total Revenue</p><strong className="text-3xl text-slate-950">{formatMoney(analytics?.revenue?.net || 0)}</strong><p className="text-sm text-slate-600">Refunded {formatMoney(analytics?.revenue?.refunded || 0)}</p></div>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 shadow-sm"><p className="text-base text-slate-600">Total Bookings</p><strong className="text-3xl text-slate-950">{totalBookings}</strong><p className="text-sm text-slate-600">Across all statuses</p></div>
+      <div className="rounded-xl border border-lime-200 bg-lime-50 p-5 shadow-sm"><p className="text-base text-slate-600">Available Parking Slots</p><strong className="text-3xl text-slate-950">{totals.availableNow || 0}</strong><p className="text-sm text-slate-600">Live availability</p></div>
+      <div className="rounded-xl border border-orange-200 bg-orange-50 p-5 shadow-sm"><p className="text-base text-slate-600">Occupied Slots</p><strong className="text-3xl text-slate-950">{totals.occupiedNow || 0}</strong><p className="text-sm text-slate-600">Currently occupied</p></div>
+      <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 shadow-sm"><p className="text-base text-slate-600">Currently Parked Vehicles</p><strong className="text-3xl text-slate-950">{currentlyParked}</strong><p className="text-sm text-slate-600">Active bookings</p></div>
     </section>
-    <section className="rounded-2xl bg-white p-5 shadow"><h2 className="mb-3 text-lg font-bold">Daily earnings · last 30 days</h2>
+    <section className="rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50 p-5 shadow"><h2 className="mb-3 text-lg font-bold text-sky-950">Recent Bookings</h2>
+      {recentBookings.length === 0 ? <p className="text-sm text-slate-500">No bookings yet.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-slate-500"><tr><th className="p-2">Booking</th><th className="p-2">Customer</th><th className="p-2">Parking</th><th className="p-2">Status</th><th className="p-2">Amount</th><th className="p-2">Created</th></tr></thead><tbody>{recentBookings.map((booking) => <tr key={booking._id} className="border-b last:border-0"><td className="p-2 font-mono text-xs">{booking.bookingCode}</td><td className="p-2">{booking.user?.name || 'Customer'}</td><td className="p-2">{booking.parking?.name || '—'}</td><td className="p-2">{statusLabel(booking.status)}</td><td className="p-2">{formatMoney(booking.amount || 0)}</td><td className="p-2">{fmt(booking.createdAt || booking.startTime)}</td></tr>)}</tbody></table></div>}
+    </section>
+    <section className="grid gap-6 lg:grid-cols-2">
+      <section className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 p-5 shadow"><h2 className="mb-3 text-lg font-bold text-violet-950">Parking Occupancy Graph</h2>
+        <div className="grid gap-3" role="img" aria-label="Live parking occupancy by location">
+          {parkings.map((p, index) => {
+            const availability = p.availability || {};
+            const total = availability.totalSlots || availability.activeSlots || 0;
+            const occupied = availability.occupiedNow || 0;
+            const reserved = availability.reservedNow || 0;
+            const rate = total ? Math.round(((occupied + reserved) / total) * 100) : 0;
+            return <div key={p._id} className="grid grid-cols-[minmax(7rem,1fr)_2fr_auto] items-center gap-3 text-sm">
+              <span className="truncate font-medium">{p.name}</span>
+              <div className="h-3 overflow-hidden rounded-full bg-violet-100"><div className={`h-full rounded-full ${dashboardChartColors[index % dashboardChartColors.length]}`} style={{ width: `${Math.min(100, rate)}%` }} /></div>
+              <span className="w-10 text-right text-xs text-slate-500">{rate}%</span>
+            </div>;
+          })}
+        </div>
+      </section>
+      <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-5 shadow"><h2 className="mb-3 text-lg font-bold text-amber-950">Revenue Analytics Graph</h2>
       <div className="flex h-40 items-end gap-1" role="img" aria-label="Daily earnings bar chart">{(analytics?.series || []).map((d) => <div key={d.date} className="group relative flex-1"><div className="rounded-t bg-blue-800/80 group-hover:bg-blue-800" style={{ height: `${(d.net / max) * 150}px`, minHeight: d.net ? 2 : 0 }} /><span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs text-white group-hover:block">{d.date}: {formatMoney(d.net)} · {d.bookings} bookings</span></div>)}</div>
       <div className="mt-1 flex justify-between text-xs text-slate-500"><span>{analytics?.series?.[0]?.date}</span><span>{analytics?.series?.at(-1)?.date}</span></div>
+      </section>
     </section>
     <section className="rounded-2xl bg-white p-5 shadow"><h2 className="mb-3 text-lg font-bold">All locations · live slot status</h2><AvailabilityBreakdown availability={totals} live /></section>
     <section className="grid gap-4 md:grid-cols-2">{parkings.map((p) => <article key={p._id} className="rounded-xl bg-white p-5 shadow"><div className="mb-3 flex justify-between gap-2"><h3 className="font-bold">{p.name}</h3><span className="text-xs">{statusLabel(p.status)}</span></div><AvailabilityBreakdown availability={p.availability} compact /></article>)}</section>
@@ -161,7 +255,7 @@ function Overview({ analytics, parkings }) {
 // ---------------------------------------------------------------- bookings
 const FILTERS = [['live', 'Live & upcoming'], ['awaiting', 'Awaiting approval'], ['active', 'Parked now'], ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['', 'All']];
 function Bookings({ bookings: initial, parkings, reload, flash, fail }) {
-  const [filter, setFilter] = useState('live'); const [parkingId, setParkingId] = useState(''); const [q, setQ] = useState('');
+  const [filter, setFilter] = useState(''); const [parkingId, setParkingId] = useState(''); const [q, setQ] = useState('');
   const [rows, setRows] = useState(initial); const [busy, setBusy] = useState(false); const [collecting, setCollecting] = useState(null);
   const [dialog, confirm] = useConfirm();
   const fetchRows = useCallback(async () => {
@@ -169,10 +263,39 @@ function Bookings({ bookings: initial, parkings, reload, flash, fail }) {
     try { const r = await ownerService.bookings({ limit: 100, ...(filter ? { status: filter } : {}), ...(parkingId ? { parkingId } : {}), ...(q.trim() ? { q: q.trim() } : {}) }); setRows(r.bookings); } catch (e) { fail(e); } finally { setBusy(false); }
   }, [filter, parkingId, q, fail]);
   useEffect(() => { fetchRows(); }, [fetchRows, initial]);
-  const act = async (fn, message) => { try { await fn(); flash(message); await reload(); } catch (e) { if (e?.response?.data?.code === 'PAYMENT_DUE') fail(`${e.response.data.message} Use “Collect payment” first.`); else fail(e); } };
+  const act = async (fn, message) => {
+    try {
+      await fn();
+      flash(message);
+      await reload();
+      await fetchRows();
+    } catch (e) {
+      if (e?.response?.data?.code === 'PAYMENT_DUE') fail(`${e.response.data.message} Use “Collect payment” first.`);
+      else fail(e);
+    }
+  };
   const cancel = async (b) => {
-    const answer = await confirm({ title: `Cancel ${b.bookingCode}?`, message: b.paymentStatus === 'paid' ? 'The customer gets a full refund automatically.' : 'The customer is notified and the slot is released.', confirmLabel: 'Cancel booking', tone: 'danger', askReason: true, reasonRequired: true, reasonLabel: 'Reason shown to the customer' });
-    if (answer.confirmed) act(() => ownerService.reject(b._id, answer.reason), 'Booking cancelled.');
+    const answer = await confirm({
+      title: `Cancel ${b.bookingCode}?`,
+      message: b.paymentStatus === 'paid'
+        ? 'The customer gets a full refund automatically.'
+        : 'The customer is notified and the slot is released.',
+      confirmLabel: 'Cancel booking',
+      tone: 'danger',
+      askReason: true,
+      reasonRequired: b.status === 'pending',
+      reasonLabel: 'Reason shown to the customer',
+    });
+    if (answer.confirmed) await act(() => ownerService.reject(b._id, answer.reason), 'Booking cancelled.');
+  };
+  const checkIn = async (b) => {
+    const answer = await confirm({
+      title: `Check in ${b.vehicleNumber}?`,
+      message: `Confirm vehicle entry for booking ${b.bookingCode}.`,
+      confirmLabel: 'Check in',
+      tone: 'success',
+    });
+    if (answer.confirmed) await act(() => ownerService.checkIn(b._id), 'Vehicle checked in.');
   };
   return <section>{dialog}
     <div className="mb-4 flex flex-wrap items-center gap-2">{FILTERS.map(([key, label]) => <button key={key} onClick={() => setFilter(key)} className={`rounded-lg border px-3 py-2 text-sm ${filter === key ? 'border-blue-800 bg-blue-800 text-white' : 'bg-white'}`}>{label}</button>)}
@@ -182,20 +305,57 @@ function Bookings({ bookings: initial, parkings, reload, flash, fail }) {
     {rows.length === 0 ? <p className="rounded-xl bg-white p-5">No bookings match this view.</p> : <div className="grid gap-3">{rows.map((b) => {
       const offline = b.paymentMethod === 'offline'; const unpaid = offline && b.paymentStatus !== 'paid';
       const late = b.status === 'active' && new Date(b.endTime) < new Date();
+      const parkingAddress = [b.parking?.address?.line1, b.parking?.address?.city, b.parking?.address?.state].filter(Boolean).join(', ');
       return <article key={b._id} className="rounded-xl bg-white p-4 shadow">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div>
-          <p className="font-bold">{b.parking?.name} · <span className="font-mono">{b.bookingCode}</span> · Slot {b.slotNumber}</p>
-          <p className="text-sm">{b.user?.name} · {b.user?.phone} · <strong>{b.vehicleNumber}</strong> ({b.vehicleType})</p>
-          <p className="text-sm text-slate-600">{fmt(b.startTime)} → {fmt(b.endTime)}{b.checkedInAt ? ` · in ${fmt(b.checkedInAt)}` : ''}{b.checkedOutAt ? ` · out ${fmt(b.checkedOutAt)}` : ''}</p>
-          <p className="mt-1 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-slate-100 px-2 py-1">{statusLabel(b.status)}</span>{b.approvalStatus === 'awaiting' && <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-900">Needs approval</span>}<span className={`rounded-full px-2 py-1 ${unpaid ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>{offline ? (unpaid ? `Pay at parking · ${formatMoney(b.amount)} due` : 'Paid at parking') : `Online · ${statusLabel(b.paymentStatus)}`}</span>{late && <span className="rounded-full bg-rose-50 px-2 py-1 text-rose-800">Overstaying</span>}{b.overstayCharge > 0 && <span className="rounded-full bg-rose-50 px-2 py-1 text-rose-800">Overstay {formatMoney(b.overstayCharge)}</span>}</p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <dl className="grid flex-1 gap-x-5 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Booking ID</dt><dd className="font-mono font-bold">{b.bookingCode}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Customer Name</dt><dd className="font-semibold">{b.user?.name || 'Customer'}</dd><dd className="text-xs text-slate-500">{b.user?.email || b.user?.phone || '—'}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Vehicle</dt><dd className="font-semibold">{b.vehicleNumber || '—'} · {b.vehicleType || '—'}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-xs uppercase tracking-wide text-slate-500">Parking Location</dt><dd className="font-semibold">{b.parking?.name || '—'}</dd><dd className="text-xs text-slate-500">{parkingAddress || 'Address unavailable'}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Booking Date</dt><dd>{b.startTime ? new Date(b.startTime).toLocaleDateString([], { dateStyle: 'medium' }) : '—'}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Entry Time</dt><dd>{fmt(b.startTime)}{b.checkedInAt ? ` · In ${fmt(b.checkedInAt)}` : ''}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Exit Time</dt><dd>{fmt(b.endTime)}{b.checkedOutAt ? ` · Out ${fmt(b.checkedOutAt)}` : ''}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Amount</dt><dd className="font-semibold">{formatMoney(b.amount || 0)}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Status</dt><dd><span className="inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold">{statusLabel(b.status)}</span>{b.approvalStatus === 'awaiting' && <span className="ml-2 inline-block rounded-full bg-amber-50 px-2 py-1 text-xs text-amber-900">Needs approval</span>}</dd></div>
+            <div><dt className="text-xs uppercase tracking-wide text-slate-500">Slot</dt><dd>{b.slotNumber || '—'}</dd></div>
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            {b.status === 'pending' && b.approvalStatus === 'awaiting' && <><button className="rounded bg-green-700 px-3 py-2 text-sm text-white" onClick={() => act(() => ownerService.approve(b._id), 'Booking approved.')}>Approve</button><button className="rounded border px-3 py-2 text-sm" onClick={() => cancel(b)}>Reject</button></>}
+            {b.status === 'confirmed' && <button className="owner-action owner-action-checkin" onClick={() => checkIn(b)}>Check in</button>}
+            {unpaid && ['confirmed', 'active'].includes(b.status) && <button className="rounded bg-amber-600 px-3 py-2 text-sm text-white" onClick={() => setCollecting(collecting === b._id ? null : b._id)}>Collect payment</button>}
+            {b.status === 'active' && <button disabled={unpaid} title={unpaid ? 'Collect payment first' : ''} className="rounded bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-40" onClick={() => act(() => ownerService.checkOut(b._id), 'Vehicle checked out.')}>Check out</button>}
+            {b.status === 'confirmed' && <button className="owner-action owner-action-cancel" onClick={() => cancel(b)}>Cancel</button>}
+            {['completed', 'cancelled', 'expired'].includes(b.status) && (() => {
+              return (
+              <button
+                type="button"
+                className="owner-action owner-action-delete"
+                onClick={async () => {
+                  const answer = await confirm({
+                    title: `Delete ${b.bookingCode}?`,
+                    message: 'This permanently removes the completed/cancelled booking record.',
+                    confirmLabel: 'Delete booking',
+                    tone: 'danger',
+                  });
+                  if (!answer.confirmed) return;
+                  try {
+                    await ownerService.removeTerminal(b._id);
+                    setRows((current) => current.filter((booking) => booking._id !== b._id));
+                    flash('Booking deleted.');
+                    await reload();
+                  } catch (error) {
+                    fail(error);
+                  }
+                }}
+              >
+                Delete
+              </button>
+              );
+            })()}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {b.status === 'pending' && b.approvalStatus === 'awaiting' && <><button className="rounded bg-green-700 px-3 py-2 text-sm text-white" onClick={() => act(() => ownerService.approve(b._id), 'Booking approved.')}>Approve</button><button className="rounded border px-3 py-2 text-sm" onClick={() => cancel(b)}>Reject</button></>}
-          {b.status === 'confirmed' && <button className="rounded bg-blue-800 px-3 py-2 text-sm text-white" onClick={() => act(() => ownerService.checkIn(b._id), 'Vehicle checked in.')}>Check in</button>}
-          {unpaid && ['confirmed', 'active'].includes(b.status) && <button className="rounded bg-amber-600 px-3 py-2 text-sm text-white" onClick={() => setCollecting(collecting === b._id ? null : b._id)}>Collect payment</button>}
-          {b.status === 'active' && <button disabled={unpaid} title={unpaid ? 'Collect payment first' : ''} className="rounded bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-40" onClick={() => act(() => ownerService.checkOut(b._id), 'Vehicle checked out.')}>Check out</button>}
-          {b.status === 'confirmed' && <button className="rounded border px-3 py-2 text-sm" onClick={() => cancel(b)}>Cancel</button>}
-        </div></div>
+        <p className="mt-3 flex flex-wrap gap-2 text-xs"><span className={`rounded-full px-2 py-1 ${unpaid ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>{offline ? (b.paymentStatus === 'paid' ? 'Paid at parking' : `Pay at parking · ${formatMoney(b.amount)} due`) : `Online · ${statusLabel(b.paymentStatus)}`}</span>{late && <span className="rounded-full bg-rose-50 px-2 py-1 text-rose-800">Overstaying</span>}{b.overstayCharge > 0 && <span className="rounded-full bg-rose-50 px-2 py-1 text-rose-800">Overstay {formatMoney(b.overstayCharge)}</span>}</p>
         {collecting === b._id && <CollectPayment booking={b} onDone={async (message) => { setCollecting(null); flash(message); await reload(); }} fail={fail} />}
       </article>;
     })}</div>}
@@ -204,6 +364,10 @@ function Bookings({ bookings: initial, parkings, reload, flash, fail }) {
 
 function CollectPayment({ booking, onDone, fail, checkOutAfter = false }) {
   const [due, setDue] = useState(null); const [busy, setBusy] = useState(false);
+  const [method, setMethod] = useState(null);
+  const [cardNumber, setCardNumber] = useState('');
+  const [scanningCard, setScanningCard] = useState(false);
+  const [scanMessage, setScanMessage] = useState('');
   useEffect(() => { ownerService.due(booking._id).then((r) => setDue(r.due)).catch(fail); }, [booking._id, fail]);
   const collect = async (method) => {
     setBusy(true);
@@ -213,10 +377,62 @@ function CollectPayment({ booking, onDone, fail, checkOutAfter = false }) {
       onDone(`${formatMoney(due.total)} collected by ${method.toUpperCase()}${checkOutAfter ? ' and vehicle checked out' : ''}. Receipt sent to the customer.`);
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
+  const scanCard = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setScanningCard(true);
+    setScanMessage('Reading card number…');
+    try {
+      const worker = await createWorker('eng');
+      const { data } = await worker.recognize(file);
+      await worker.terminate();
+      const candidates = data.text
+        .replace(/[^\d\s]/g, ' ')
+        .split(/\s+/)
+        .map((value) => value.replace(/\D/g, ''))
+        .filter((value) => value.length >= 13 && value.length <= 19);
+      if (candidates[0]) {
+        setCardNumber(candidates[0].match(/.{1,4}/g).join(' '));
+        setScanMessage('Card number found. Verify it before confirming.');
+      } else {
+        setScanMessage('Card number could not be read clearly. Enter it manually.');
+      }
+    } catch {
+      setScanMessage('Card scan unavailable. Enter the card number manually.');
+    } finally {
+      setScanningCard(false);
+    }
+  };
   if (!due) return <Spinner inline label="Calculating amount due…" />;
   return <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
     <p>Booking {formatMoney(due.amount)}{due.overstayCharge ? ` + overstay ${formatMoney(due.overstayCharge)} (${due.overstayMinutes} min late)` : ''} = <strong className="text-lg">{formatMoney(due.total)}</strong></p>
-    <div className="mt-2 flex flex-wrap gap-2">{[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].map(([m, l]) => <button key={m} disabled={busy} className="rounded bg-slate-900 px-3 py-2 text-white disabled:opacity-50" onClick={() => collect(m)}>Received by {l}{checkOutAfter ? ' & check out' : ''}</button>)}</div>
+    <div className="mt-2 flex flex-wrap gap-2">
+      <button disabled={busy} className="rounded bg-slate-900 px-3 py-2 text-white disabled:opacity-50" onClick={() => collect('cash')}>Received by Cash{checkOutAfter ? ' & check out' : ''}</button>
+      <button disabled={busy} className="rounded bg-indigo-700 px-3 py-2 text-white disabled:opacity-50" onClick={() => setMethod(method === 'upi' ? null : 'upi')}>Received by UPI{checkOutAfter ? ' & check out' : ''}</button>
+      <button disabled={busy} className="rounded bg-sky-700 px-3 py-2 text-white disabled:opacity-50" onClick={() => setMethod(method === 'card' ? null : 'card')}>Received by Card{checkOutAfter ? ' & check out' : ''}</button>
+    </div>
+    {method === 'upi' && (
+      <div className="mt-3 grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-[180px_1fr]">
+        <QRCodeCanvas value={`upi://pay?pa=${import.meta.env.VITE_UPI_VPA || 'parkbay@upi'}&pn=${encodeURIComponent('ParkBay')}&am=${due.total}&cu=INR&tn=${encodeURIComponent(`Parking ${booking.bookingCode}`)}`} size={180} includeMargin />
+        <div><strong className="text-lg">Scan to pay {formatMoney(due.total)}</strong><p className="mt-1 text-xs text-slate-600">Customer scans this QR and pays the exact displayed amount. Confirm only after payment is received.</p><button disabled={busy} className="mt-3 rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50" onClick={() => collect('upi')}>Payment received — confirm</button></div>
+      </div>
+    )}
+    {method === 'card' && (
+      <div className="mt-3 rounded-xl bg-white p-4">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-xs font-semibold">Card number
+            <input inputMode="numeric" autoComplete="off" className="w-64 rounded border p-2" value={cardNumber} onChange={(e) => setCardNumber(e.target.value.replace(/[^\d ]/g, '').slice(0, 23))} placeholder="Scan or enter card number" />
+          </label>
+          <label className="cursor-pointer rounded bg-sky-700 px-3 py-2 text-white">Scan card
+            <input className="sr-only" type="file" accept="image/*" capture="environment" onChange={scanCard} disabled={scanningCard} />
+          </label>
+        </div>
+        {scanMessage && <p className="mt-2 text-xs text-slate-600">{scanMessage}</p>}
+        <p className="mt-2 text-xs text-amber-700">Never enter or store CVV/PIN in this app. Verify the card number manually before confirming.</p>
+        <button disabled={busy || cardNumber.replace(/\D/g, '').length < 13} className="mt-3 rounded bg-emerald-700 px-3 py-2 text-white disabled:opacity-50" onClick={() => collect('card')}>Payment received — confirm</button>
+      </div>
+    )}
   </div>;
 }
 

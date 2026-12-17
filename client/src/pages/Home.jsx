@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { parkingService } from '../services/parkbayService';
 import { formatMoney } from '../utils/format';
+import { parkingTypeLabel } from '../utils/parkingTypes';
 
 const features = [
   {
@@ -24,6 +25,28 @@ const features = [
 const heroLedeText = 'Reserve a spot in minutes, avoid the stress of circling, and arrive to a smoother city day.';
 const heroLedeColors = ['#dfe7e4', '#f0d27d', '#a6d9cd', '#c6b8f1', '#ffd2aa'];
 const heroLedeWords = heroLedeText.split(' ');
+const popularLocationFallbackPhotos = [
+  'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1590674899484-d5640e854abe?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1503736334956-4c8f8e92946d?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1558980664-10e7170b5df9?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1544636331-e26879cd4d9b?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1489824904134-891ab64532f1?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1504215680853-026ed2a45def?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1542362567-b07e54358753?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1493238792000-8113da705763?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1511919884226-fd3cad34687c?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1502877338535-766e1452684a?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1553440569-bcc63803a83d?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1525609004556-c46c7d6cf023?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=900&q=85',
+  'https://images.unsplash.com/photo-1517524008697-84bbe3c3fd98?auto=format&fit=crop&w=900&q=85',
+];
 
 function Home() {
   const navigate = useNavigate();
@@ -34,7 +57,7 @@ function Home() {
 
   useEffect(() => {
     let active = true;
-    parkingService.search({ sort: 'rating', limit: 8 })
+    parkingService.search({ sort: 'rating', limit: 20 })
       .then((data) => {
         if (active) setPopularLocations(data.parkings);
       })
@@ -44,6 +67,26 @@ function Home() {
 
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    const elements = document.querySelectorAll('.popular-location-card.scroll-reveal, .feature-row.scroll-reveal');
+    if (!('IntersectionObserver' in window) || elements.length === 0) {
+      elements.forEach((element) => element.classList.add('is-visible'));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.16, rootMargin: '0px 0px -8% 0px' });
+
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [popularLocations]);
 
   const handleLocationSearch = (event) => {
     event.preventDefault();
@@ -178,10 +221,21 @@ function Home() {
       </section>
 
       <section className="popular-section" aria-labelledby="popular-heading">
+        <video className="popular-section-video" autoPlay muted loop playsInline preload="metadata" aria-hidden="true" tabIndex={-1}>
+          <source src="https://cdn.dribbble.com/userupload/14066889/file/original-126962a2d4c696887c1abb28b417ce2a.mp4" type="video/mp4" />
+        </video>
+        <div className="popular-section-shade" aria-hidden="true" />
+        <div className="popular-section-content">
         <div className="popular-section-heading">
           <div>
             <span>YOUR CITY, WITH ROOM TO PARK</span>
-            <h2 id="popular-heading">Popular parking locations</h2>
+            <h2 id="popular-heading" className="popular-section-title" aria-label="Popular parking locations">
+              <span aria-hidden="true">{Array.from('Popular parking locations').map((letter, index) => (
+                <span className="popular-title-letter" style={{ animationDelay: `${index * 32}ms` }} key={`${letter}-${index}`}>
+                  {letter === ' ' ? '\u00a0' : letter}
+                </span>
+              ))}</span>
+            </h2>
           </div>
           <Link to="/parkings">Explore all spots <span aria-hidden="true">↗</span></Link>
         </div>
@@ -191,12 +245,28 @@ function Home() {
         ) : (
           <div className="popular-location-grid">
             {popularLocations.map((item, index) => (
+              <div className="popular-location-item" key={item._id}>
               <Link
-                className={`popular-location-card popular-location-card-${index + 1}`}
+                className={`popular-location-card popular-location-card-${index + 1} scroll-reveal`}
                 to={`/parkings/${item._id}`}
-                key={item._id}
+                style={{ '--reveal-index': Math.min(index, 11) }}
               >
-                <span className="popular-location-number">0{index + 1}</span>
+                {item.photos?.[0]?.url ? (
+                  <img
+                    className="popular-location-photo"
+                    src={item.photos[0].url}
+                    alt={`${item.name} parking`}
+                    loading="lazy"
+                  />
+                ) : (
+                  <img
+                    className="popular-location-photo"
+                    src={popularLocationFallbackPhotos[index % popularLocationFallbackPhotos.length]}
+                    alt={`${item.name} parking`}
+                    loading="lazy"
+                  />
+                )}
+                <span className="popular-location-number">{String(index + 1).padStart(2, '0')}</span>
                 <span className="popular-location-pin" aria-hidden="true">P</span>
                 <span className="popular-location-copy">
                   <strong>{item.name}</strong>
@@ -204,9 +274,16 @@ function Home() {
                 </span>
                 <span className="popular-location-arrow" aria-hidden="true">↗</span>
               </Link>
+              <footer className="popular-location-footer">
+                <strong>About this location</strong>
+                <p>{item.description || `${parkingTypeLabel(item.parkingType)} parking for ${item.vehicleTypes?.join(', ') || 'multiple vehicle types'}.`}</p>
+                {item.amenities?.length > 0 && <small>Facilities: {item.amenities.join(' · ')}</small>}
+              </footer>
+              </div>
             ))}
           </div>
         )}
+        </div>
       </section>
 
       <section className="feature-section" aria-labelledby="benefits-heading">
@@ -216,8 +293,8 @@ function Home() {
           <p className="home-benefits-intro">Useful parking information and a simple booking flow, from search to arrival.</p>
         </div>
         <div className="feature-list">
-          {features.map((feature) => (
-            <article className="feature-row" key={feature.number}>
+          {features.map((feature, index) => (
+            <article className="feature-row scroll-reveal" style={{ '--reveal-index': index }} key={feature.number}>
               <span className="feature-number">{feature.number}</span>
               <h3>{feature.title}</h3>
               <p>{feature.text}</p>
@@ -234,6 +311,33 @@ function Home() {
         </div>
         <Link className="button button-primary" to="/parkings">Find Parking <span>↗</span></Link>
       </section>
+      <footer className="home-footer">
+        <div className="home-footer-brand">
+          <Link className="home-footer-logo" to="/" aria-label="ParkBay home">
+            <span>P</span>
+            <strong>ParkBay</strong>
+          </Link>
+          <p>Find, reserve, and manage parking with less stress and more clarity.</p>
+        </div>
+        <div className="home-footer-links">
+          <div>
+            <strong>Explore</strong>
+            <Link to="/">Home</Link>
+            <Link to="/parkings">Parking spots</Link>
+            <Link to="/register">Create account</Link>
+          </div>
+          <div>
+            <strong>Support</strong>
+            <Link to="/login">Log in</Link>
+            <Link to="/forgot-password">Forgot password</Link>
+            <a href="mailto:support@parkbay.local">Contact support</a>
+          </div>
+        </div>
+        <div className="home-footer-bottom">
+          <span>© {new Date().getFullYear()} ParkBay. All rights reserved.</span>
+          <span>Made for calmer city arrivals.</span>
+        </div>
+      </footer>
     </main>
   );
 }

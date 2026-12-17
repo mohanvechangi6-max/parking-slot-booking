@@ -32,7 +32,7 @@ const markerIcon = (parking) => {
   const available = availableOf(parking);
   return L.divIcon({
     className: 'live-parking-marker',
-    html: `<span class="is-${parkingState(parking)}"><b>${available ?? 'P'}</b></span>`,
+    html: `<span class="is-${parkingState(parking)} live-parking-marker-pulse"><b>${available ?? 'P'}</b></span>`,
     iconSize: [34, 34],
     iconAnchor: [17, 30],
     popupAnchor: [0, -28],
@@ -94,8 +94,8 @@ function LeafletParkingMap({ parkings, center, zoom, userLocation, onPick, picke
       {onPick && <LeafletClicks onPick={onPick} />}
       {userLocation && <LeafletMarker position={[userLocation.lat, userLocation.lng]} icon={userIcon}><Popup>You are here</Popup></LeafletMarker>}
       {picked && <LeafletMarker position={[picked.lat, picked.lng]} icon={pickedIcon} />}
-      {parkings.filter((p) => Number.isFinite(p.latitude)).map((parking) => (
-        <LeafletMarker key={parking._id} position={[parking.latitude, parking.longitude]} icon={markerIcon(parking)}>
+      {parkings.filter((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))).map((parking) => (
+        <LeafletMarker key={parking._id} position={[Number(parking.latitude), Number(parking.longitude)]} icon={markerIcon(parking)}>
           <Popup><PopupBody parking={parking} userLocation={userLocation} /></Popup>
         </LeafletMarker>
       ))}
@@ -125,7 +125,7 @@ function GoogleParkingMap({ parkings, center, zoom, userLocation, onPick, picked
         <GoogleRecenter center={center} zoom={zoom} />
         {userLocation && <GoogleMarker position={userLocation} title="You are here" />}
         {picked && <GoogleMarker position={picked} title="Parking location" />}
-        {parkings.filter((p) => Number.isFinite(p.latitude)).map((parking) => (
+        {parkings.filter((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude))).map((parking) => (
           <GoogleMarker
             key={parking._id}
             position={{ lat: parking.latitude, lng: parking.longitude }}
@@ -146,9 +146,11 @@ function GoogleParkingMap({ parkings, center, zoom, userLocation, onPick, picked
 }
 
 function ParkingMap({ parkings = [], center, zoom = 13, userLocation, onPick, picked, height = 420 }) {
-  const resolvedCenter = center || userLocation
-    || (parkings[0] ? { lat: parkings[0].latitude, lng: parkings[0].longitude } : INDIA);
-  const resolvedZoom = center || userLocation || parkings[0] ? zoom : 5;
+  const firstMappedParking = parkings.find((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)));
+  const resolvedCenter = center || userLocation || (firstMappedParking
+    ? { lat: Number(firstMappedParking.latitude), lng: Number(firstMappedParking.longitude) }
+    : INDIA);
+  const resolvedZoom = center || userLocation || firstMappedParking ? zoom : 5;
   const Impl = GOOGLE_KEY ? GoogleParkingMap : LeafletParkingMap;
   return (
     <div className="pb-map" style={{ height }}>
