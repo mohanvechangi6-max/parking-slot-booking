@@ -302,8 +302,12 @@ const run = async () => {
   await mongoose.disconnect();
 };
 
-run().catch(async (error) => {
-  console.error(error.message);
-  await mongoose.disconnect();
-  process.exit(1);
-});
+if (require.main === module) {
+  run().catch(async (error) => {
+    console.error(error.message);
+    await mongoose.disconnect();
+    process.exit(1);
+  });
+}
+
+module.exports = { locations };

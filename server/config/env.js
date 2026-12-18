@@ -17,10 +17,17 @@ if (!jwtSecret) {
   throw new Error('JWT_SECRET must be set in production.');
 }
 
-const clientUrls = (process.env.CLIENT_URL || 'http://localhost:5173,http://127.0.0.1:5173')
+const productionClientUrl = 'https://parking-slot-booking-frontend.onrender.com';
+const clientUrlDefaults = isProduction
+  ? productionClientUrl
+  : 'http://localhost:5173,http://127.0.0.1:5173';
+const clientUrls = [...new Set([
+  ...(process.env.CLIENT_URL || clientUrlDefaults)
   .split(',')
   .map((url) => url.trim().replace(/\/$/, ''))
-  .filter(Boolean);
+  .filter(Boolean),
+  ...(isProduction ? [productionClientUrl] : []),
+])];
 
 const env = {
   nodeEnv,
