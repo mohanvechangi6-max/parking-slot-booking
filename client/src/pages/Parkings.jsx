@@ -65,7 +65,7 @@ function Parkings() {
     setError('');
     try {
       const search = Object.fromEntries([...params.entries()].filter(([, value]) => value !== ''));
-      setResult(await parkingService.search({ limit: 12, ...search }));
+      setResult(await parkingService.search({ limit: 100, ...search }));
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Parking search is unavailable right now.'));
       setResult({ parkings: [], total: 0, pages: 0 });
@@ -443,7 +443,11 @@ function Parkings() {
                     <div><dt>Vehicles</dt><dd>{parking.vehicleTypes.join(', ')}{parking.acceptsOfflinePayment !== false ? ' · Pay online or at parking' : ' · Online payment'}</dd></div>
                   </dl>
                   <a className="slot-link" href={directionsUrl(parking.latitude, parking.longitude, geo.tracking ? geo.location : null)} target="_blank" rel="noreferrer">Directions <span>↗</span></a>
-                  <Link className="slot-link" to={`/parkings/${parking._id}${windowQuery}`}>{full ? 'See other times' : 'View & book'} <span>{'->'}</span></Link>
+                  <Link
+                    className="slot-link"
+                    to={!user && !full ? '/login' : `/parkings/${parking._id}${windowQuery}`}
+                    state={!user && !full ? { from: `/parkings/${parking._id}${windowQuery}` } : undefined}
+                  >{full ? 'See other times' : !user ? 'Book slots' : 'View & book'} <span>{'->'}</span></Link>
                 </article>
                 <footer className="pb-parking-card-footer" aria-label={`${parking.name} additional details`}>
                   <strong className="pb-parking-card-footer-title">About this location</strong>

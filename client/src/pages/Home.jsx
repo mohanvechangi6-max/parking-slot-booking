@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { parkingService } from '../services/parkbayService';
 import { formatMoney } from '../utils/format';
 import { parkingTypeLabel } from '../utils/parkingTypes';
@@ -50,6 +51,7 @@ const popularLocationFallbackPhotos = [
 
 function Home() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [location, setLocation] = useState('');
   const [popularLocations, setPopularLocations] = useState([]);
   const [locationError, setLocationError] = useState('');
@@ -57,9 +59,18 @@ function Home() {
 
   useEffect(() => {
     let active = true;
-    parkingService.search({ sort: 'rating', limit: 20 })
-      .then((data) => {
-        if (active) setPopularLocations(data.parkings);
+    const loadAllLocations = async () => {
+      const firstPage = await parkingService.search({ sort: 'rating', limit: 100, page: 1 });
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(0, firstPage.pages - 1) }, (_, index) =>
+          parkingService.search({ sort: 'rating', limit: 100, page: index + 2 })),
+      );
+      return [...firstPage.parkings, ...remainingPages.flatMap((page) => page.parkings)];
+    };
+
+    loadAllLocations()
+      .then((locations) => {
+        if (active) setPopularLocations(locations);
       })
       .catch(() => {
         if (active) setLocationError('Parking locations are temporarily unavailable.');
@@ -278,6 +289,11 @@ function Home() {
                 <strong>About this location</strong>
                 <p>{item.description || `${parkingTypeLabel(item.parkingType)} parking for ${item.vehicleTypes?.join(', ') || 'multiple vehicle types'}.`}</p>
                 {item.amenities?.length > 0 && <small>Facilities: {item.amenities.join(' · ')}</small>}
+                <Link
+                  className="slot-link"
+                  to={user ? `/parkings/${item._id}` : '/login'}
+                  state={!user ? { from: `/parkings/${item._id}` } : undefined}
+                >Book slots <span aria-hidden="true">→</span></Link>
               </footer>
               </div>
             ))}

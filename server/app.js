@@ -12,7 +12,7 @@ const { getEmailMode } = require('./services/emailService');
 const { uploadsRoot, useCloudinary } = require('./services/storageService');
 
 // Any port on this machine, e.g. http://localhost:5173 or http://127.0.0.1:5174.
-const LOOPBACK_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+const LOOPBACK_ORIGIN = /^http?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 const corsOrigin = (origin, callback) => {
   // Allow same-origin / server-to-server requests (no Origin header) and the configured client URLs.

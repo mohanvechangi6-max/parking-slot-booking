@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:5001/api').replace(/\/$/, '');
+export const API_URL = import.meta.env.VITE_API_URL || 'https://parking-slot-booking-backend.onrender.com/api';
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_URL.replace(/\/api$/, '');
 const TOKEN_KEY = 'parkbay_token';
 
