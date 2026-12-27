@@ -3611,6 +3611,40 @@ input {
   gap: 1rem;
 }
 
+.register-password-hint {
+  grid-column: 1 / -1;
+  margin: -0.45rem 0 0;
+  color: #56615b;
+  font-size: 0.75rem;
+}
+
+/* Show/hide toggle inside password inputs (login and register). */
+.password-field { position: relative; display: block; }
+.password-field > input { padding-right: 2.6rem; }
+.password-field > input::-ms-reveal,
+.password-field > input::-ms-clear { display: none; }
+
+.password-field > button.password-toggle,
+.password-field > button.password-toggle:hover {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transform: none;
+}
+
+.password-toggle svg { width: 1.15rem; height: 1.15rem; opacity: 0.75; }
+.password-toggle:hover svg { opacity: 1; }
+.password-field > button.password-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; border-radius: 10px; }
+
 .register-submit {
   min-height: 3.3rem;
   margin-top: 0.25rem;

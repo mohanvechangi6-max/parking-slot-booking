@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { homePathFor, useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../services/api';
+import PasswordInput from '../components/PasswordInput';
 
 const revealLetters = (text, startDelay = 0) => Array.from(text).map((letter, index) => (
   <span className="login-title-letter" style={{ animationDelay: `${startDelay + index * 75}ms` }} key={`${text}-${index}`}>
@@ -73,7 +74,7 @@ function Login() {
               <input name="email" type="email" value={form.email} onChange={handleChange} autoComplete="email" placeholder="you@example.com" required />
             </label>
             <label>Password
-              <input name="password" type="password" value={form.password} onChange={handleChange} autoComplete="current-password" placeholder="Enter your password" required />
+              <PasswordInput name="password" value={form.password} onChange={handleChange} autoComplete="current-password" placeholder="Enter your password" required />
             </label>
             <div className="login-form-options"><span>Secure sign in</span><Link to="/forgot-password">Forgot password?</Link></div>
             <button type="submit" disabled={loading}><span>{loading ? 'Logging in...' : 'Log in to ParkBay'}</span><b aria-hidden="true">&#8599;</b></button>

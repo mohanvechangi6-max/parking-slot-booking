@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import authService from '../services/authService';
 import { getErrorField, getErrorMessage } from '../services/api';
+import PasswordInput from '../components/PasswordInput';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -109,13 +110,14 @@ function Register() {
             </label>
             <div className="register-password-grid">
               <label>Password
-                <input name="password" type="password" value={form.password} onChange={handleChange} autoComplete="new-password" placeholder="8+ chars, letter & number" required {...aria('password')} />
+                <PasswordInput name="password" value={form.password} onChange={handleChange} autoComplete="new-password" placeholder="New password" required {...aria('password')} />
                 {fieldError('password')}
               </label>
               <label>Confirm password
-                <input name="confirmPassword" type="password" value={form.confirmPassword} onChange={handleChange} autoComplete="new-password" placeholder="Repeat password" required {...aria('confirmPassword')} />
+                <PasswordInput name="confirmPassword" value={form.confirmPassword} onChange={handleChange} autoComplete="new-password" placeholder="Repeat password" required {...aria('confirmPassword')} />
                 {fieldError('confirmPassword')}
               </label>
+              <p className="register-password-hint">At least 8 characters, with a letter and a number.</p>
             </div>
             <button className="register-submit" type="submit" disabled={loading}>{loading ? 'Creating account...' : 'Register'}</button>
           </form>

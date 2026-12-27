@@ -20,7 +20,8 @@ const run = async () => {
     throw new Error('ADMIN_PASSWORD must be at least 8 characters and contain a letter and a number.');
   }
 
-  await mongoose.connect(env.mongoUri);
+  const targetUri = process.env.ATLAS_MONGO_URI || env.mongoUri;
+  await mongoose.connect(targetUri);
   let user = await User.findOne({ email }).select('+password');
   if (user) {
     user.role = 'admin';
